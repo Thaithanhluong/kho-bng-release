@@ -1,7 +1,7 @@
 {
-  "commit": "9210621078515521b02125eacbf51bbabaddc399",
+  "commit": "fa7e3c0067543b357047aba85d9b80b343d7a5b7",
   "hashes": {
-    "AutoUpdater.gs": "2337cc3ca299f8a1d04aa08846383f773c6b58bfbc7c9d8698dd401d56b62d23",
+    "AutoUpdater.gs": "1df41b37c9a64a16ca5861cc83b7ab8540ef7091db30b4a02d5cbf1a508a93e0",
     "GeminiService.gs": "c94ce7e35c0ffd58e7e75947ad48a075ce66965dcd1bef4aae0b499651ff89e7",
     "InventoryV4.gs": "296462c27e2c2899c7f5ab0872f2e7d42acb842008d327ee3d2fdb78e65bc9d0",
     "InvoiceParser.gs": "4438e8b0a851bcfdf508cc589c96f9562983c3601ade32ad5c5e10b339322404",

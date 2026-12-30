@@ -31,11 +31,51 @@ function bngDownload_(m){
     return {name,type:{json:'JSON',gs:'SERVER_JS',html:'HTML'}[ext],source};
   });
 }
+// Đọc riêng mã lỗi và số dự án. Không ghi token, mã nguồn hay phản hồi thô.
+function bngProjectError_(res,writing){
+  const code=res.getResponseCode();
+  let err={};
+  try{err=JSON.parse(res.getContentText()).error||{};}catch(ignore){}
+  const details=[].concat(err.details||[],err.errors||[]).filter(Boolean);
+  const item=details.find(d=>d.reason)||{};
+  const raw=item.reason||err.status||'UNKNOWN';
+  const reason=/^[A-Za-z_]{1,50}$/.test(raw)?raw:'UNKNOWN';
+  const msg=String(err.message||'');
+  const project=String((item.metadata||{}).consumer||'').match(/^projects\/(\d+)$/)||msg.match(/project\s+(\d{5,})\b/i);
+  const key=reason+' '+msg;
+  let hint;
+  if(/ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficientPermissions|insufficient authentication scopes/i.test(key)){
+    hint='Kiểm tra oauthScopes trong appsscript.json có https://www.googleapis.com/auth/script.projects rồi chạy lại và cấp quyền.';
+  }else if(/script.google.com\/home\/usersettings|user has not enabled|disabled for (the )?user/i.test(msg)){
+    hint='Bật Google Apps Script API cho tài khoản đang chạy tại https://script.google.com/home/usersettings';
+  }else if(/SERVICE_DISABLED|accessNotConfigured|has not been used in project|disabled in project/i.test(key)){
+    hint='Bật Google Apps Script API trong dự án Cloud liên kết'+(project?' số '+project[1]:'')+
+      ': https://console.cloud.google.com/apis/library/script.googleapis.com'+(project?'?project='+project[1]:'');
+  }else if(code===401){
+    hint='Chạy bngDiagnoseUpdate từ trình chỉnh sửa và cấp lại quyền Google.';
+  }else if(code===403){
+    hint='Google từ chối truy cập. Kiểm tra tài khoản có quyền sửa, https://script.google.com/home/usersettings và Apps Script API trong đúng dự án Cloud.';
+  }else{
+    hint='Kiểm tra trạng thái Apps Script API trước khi thử lại.';
+  }
+  return Error('Apps Script API '+(writing?'PUT':'GET')+' HTTP '+code+' ['+reason+'] '+hint);
+}
+
+// Kiểm tra chỉ đọc, không gọi GitHub, không ghi file, không tạo trigger.
+function bngDiagnoseUpdate(){
+  const files=bngProject_();
+  const manifest=JSON.parse(files.find(f=>f.type==='JSON'&&f.name==='appsscript').source);
+  if(!(manifest.oauthScopes||[]).includes('https://www.googleapis.com/auth/script.projects'))
+    throw Error('Đọc được project nhưng thiếu script.projects trong oauthScopes của appsscript.json.');
+  const result='OK • Đọc được project và manifest có script.projects. Chưa thử ghi. Có thể chạy bngInstallNow.';
+  console.log(result);
+  return result;
+}
 function bngProject_(files){
   const opt={headers:{Authorization:'Bearer '+ScriptApp.getOAuthToken()},followRedirects:false,muteHttpExceptions:true};
   if(files)Object.assign(opt,{method:'put',contentType:'application/json',payload:JSON.stringify({files})});
   const res=UrlFetchApp.fetch('https://script.googleapis.com/v1/projects/'+ScriptApp.getScriptId()+'/content',opt);
-  if(res.getResponseCode()!==200)throw Error('Apps Script API HTTP '+res.getResponseCode()+'. Kiểm tra quyền script.projects, Google Cloud và cài đặt tài khoản.');
+  if(res.getResponseCode()!==200)throw bngProjectError_(res,!!files);
   const data=JSON.parse(res.getContentText()).files;
   if(!Array.isArray(data)||!data.some(f=>f.name==='appsscript'&&f.type==='JSON'))throw Error('Thiếu manifest.');
   return data.map(f=>({name:f.name,type:f.type,source:f.source||''}));
