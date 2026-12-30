@@ -36,6 +36,11 @@ function scanAllInvoices() {
         if(check[0]!==old.key || check[5]!==old.row[6] || !['ERROR','IGNORED','DRAFT'].includes(check[5]))throw Error('BNG_LOG vừa thay đổi, hãy quét lại.');
         pos=old.pos;
       }
+      const capacity=log.sheet.getMaxRows();
+      if(pos>capacity){
+        log.sheet.insertRowsAfter(capacity,Math.max(100,pos-capacity));
+        bngEnsureLogColors_(log.sheet);
+      }
       log.sheet.getRange(pos,1,1,row.length).setValues([row]);
       SpreadsheetApp.flush();
     }
@@ -220,6 +225,7 @@ function openBngLog_(suppliers) {
       .setFontColor('#ffffff').setFontWeight('bold');
     sheet.setColumnWidth(15,300);
   }
+  bngEnsureLogColors_(sheet);
   const seen = new Set(), ids = new Set(), byKey = new Map(), pdf = new Map();
   const content = new Map(), pending = new Map();
   const failed=new Map(),drafts=new Map();
@@ -259,6 +265,66 @@ function openBngLog_(suppliers) {
   }
   rows.forEach(index);
   return {sheet,seen,ids,byKey,pdf,content,pending,index,failed,drafts};
+}
+
+// Màu nhật ký do cột G quyết định, không phụ thuộc màu trực tiếp từng dòng.
+// Quy tắc cuối bắt trạng thái mới/chưa nhận diện để không nhầm với thành công.
+function bngLogPalette_(){
+  return [
+    ['ERROR','#b3261e','#fce8e6'],
+    ['OK','#137333','#e6f4ea'],
+    ['REVIEW','#805500','#fff4ce'],
+    ['DRAFT','#174ea6','#e8f0fe'],
+    ['DUPLICATE','#6b3da8','#f3e8fd'],
+    ['IGNORED','#5f6368','#f1f3f4'],
+    ['RESOLVED','#00695c','#e0f2f1'],
+    ['', '#805500','#fff4ce']
+  ];
+}
+
+function bngEnsureLogColors_(sheet){
+  try {
+    if(sheet.getRange(1,7).getValue()!=='Trạng thái')return;
+    const n=sheet.getMaxRows()-1;
+    if(n<1)return;
+    const area=sheet.getRange(2,1,n,16);
+    const marker='BNG_LOG_STATUS';
+    // Dùng biểu thức không có dấu phân cách đối số để tương thích locale.
+    const specs=bngLogPalette_().map(([status,font,bg])=>({
+      formula:'=($G2'+(status?'="'+status+'"':'<>""')+')=(N("'+marker+'")=0)',font,bg
+    }));
+    const rules=sheet.getConditionalFormatRules();
+    const condition=r=>r.getBooleanCondition();
+    const formula=r=>{
+      const c=condition(r);
+      return c && c.getCriteriaType()===SpreadsheetApp.BooleanCriteria.CUSTOM_FORMULA
+        ? String(c.getCriteriaValues()[0]) : '';
+    };
+    const managed=r=>formula(r).includes('N("'+marker+'")');
+    const hex=color=>{
+      try{return color.asRgbColor().asHexString().toLowerCase();}catch(e){return '';}
+    };
+    const matches=(r,s)=>{
+      if(!r || formula(r)!==s.formula)return false;
+      const ranges=r.getRanges(), c=condition(r);
+      return ranges.length===1 && ranges[0].getA1Notation()===area.getA1Notation() &&
+        hex(c.getFontColorObject())===s.font && hex(c.getBackgroundObject())===s.bg;
+    };
+    // Không tạo quy tắc trùng, tự sửa khi phạm vi tăng hoặc thứ tự bị thay đổi.
+    const managedCount=rules.filter(managed).length;
+    if(managedCount===specs.length && specs.every((s,i)=>matches(rules[i],s)))return;
+    // Xóa riêng màu đỏ trực tiếp tồn đọng từ trước, không đụng dữ liệu/định dạng số.
+    if(!managedCount && sheet.getLastRow()>1)
+      sheet.getRange(2,1,sheet.getLastRow()-1,16).setFontColor('#203851');
+    const newRules=specs.map(s=>SpreadsheetApp.newConditionalFormatRule()
+      .whenFormulaSatisfied(s.formula).setFontColor(s.font).setBackground(s.bg)
+      .setRanges([area]).build());
+    // Ưu tiên quy tắc theo trạng thái; giữ lại quy tắc riêng khác của người dùng.
+    sheet.setConditionalFormatRules(newRules.concat(rules.filter(r=>!managed(r))));
+  } catch(e){
+    // Lỗi trình bày không được làm gián đoạn quét hoặc tính tồn kho.
+    console.warn('BNG_LOG: chưa cập nhật được màu trạng thái • '+String(e.message||e));
+  }
 }
 
 function bngHash_(value) {

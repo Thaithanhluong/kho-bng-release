@@ -1,14 +1,14 @@
 {
-  "commit": "13ded092b04befafe4b7696383d13069663e546b",
+  "commit": "8d8d3983ced2a9ecb7467e8452fba022ff8bf77c",
   "hashes": {
     "AutoUpdater.gs": "1df41b37c9a64a16ca5861cc83b7ab8540ef7091db30b4a02d5cbf1a508a93e0",
     "GeminiService.gs": "7d73f9d4662107e9b1a0c153dad42038d841e483ec23bd09792bcfe173a7a622",
-    "InventoryV4.gs": "033b31af5ab22d40634e79845a019597f1290c9f4ad30c33c663c5459dd0e3b4",
+    "InventoryV4.gs": "5fdf603f9260908d2bfd4eb3eb57532dada46827e03794ef3eeae2227e450de6",
     "InvoiceParser.gs": "4438e8b0a851bcfdf508cc589c96f9562983c3601ade32ad5c5e10b339322404",
     "KiemTraHoaDonRa.gs": "ee428de9128fc211ad34b7661682de3eeff41211841e584d7450c76a07fd7285",
     "PanelBNG.html": "33e87db1c67719a6f50a73cbe0076b55d9febb202235b49e3d6df8281ac74020",
     "ProductMatching.gs": "17274ca75a9394391356eae22476c207b7d3d68bec31d1e7d218ec6b7a66af89",
-    "ScanInvoices.gs": "c472b1ef3924959005c3d5e9057d6ccbf053e6d7f81268aa32d9d8d263f7fb58",
+    "ScanInvoices.gs": "8b32b9ff098fe8358883846abaf26d27268b31989da642f59bde239444c49896",
     "Suppliers.gs": "4a90e06495441e32a616001e575d7fa907269a8d4345d7369fc6103430774a99",
     "TriggerBNG.gs": "959d964bc07d891fd0882e4b6ca6f77e7872f16845b35534fabb8b03c5744d27",
     "appsscript.json": "1d32716137e6d9feac8214faf5832b8b0ac2c190903d9ab2711baf796c9f3eae",

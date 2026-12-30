@@ -27,6 +27,7 @@ function refreshInventoryV4() {
       return s;
     }
     const log=sheet('BNG_LOG',1,13,'JSON');
+    bngEnsureLogColors_(log);
     const buy=sheet('Nhap_Kho_HoaDon_Vao',1,1,'Số HĐ');
     const sell=sheet('Ban_Ra_HoaDon_Ra',1,1,'Số HĐ');
     const stock=ss.getSheetByName('Nhap_Xuat_Ton');
