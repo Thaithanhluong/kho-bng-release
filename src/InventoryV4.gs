@@ -354,8 +354,9 @@ function bngBuildV4_(rows,catalog,suppliers=new Map(),includeDrafts=true) {
       if(!x.isShipping) {
         const k=key(x.name,x.unit);
         if (!mapping.has(k)) {
-          const suggest=aliases.get(k) || bngDisplay75_(x.name);
-          add.push([bngDisplay75_(x.name),x.unit,suggest,0,aliases.has(k)?'Tên gợi ý từ mẫu':'Kiểm tra tên / SKU']);
+          const confirmed=bngConfirmedSkuV4_(x.name,x.unit);
+          const suggest=confirmed || aliases.get(k) || bngDisplay75_(x.name);
+          add.push([bngDisplay75_(x.name),x.unit,suggest,0,confirmed?'Tên thiết bị chính đã xác nhận':aliases.has(k)?'Tên gợi ý từ mẫu':'Kiểm tra tên / SKU']);
           mapping.set(k,suggest);
         }
         label=mapping.get(k);
@@ -404,18 +405,37 @@ function bngBuildV4_(rows,catalog,suppliers=new Map(),includeDrafts=true) {
 }
 // Bí danh cụ thể đã được người dùng xác nhận; không dùng so khớp mơ hồ.
 function bngConfirmedNamesV4_(){
-  const sku='Bộ AI Vision – Thị giác máy tính giáo dục';
-  return [['Camera AI Vision','Bộ',sku],['Bộ Module AI Vision','Bộ',sku]];
+  const vision='Bộ AI Vision – Thị giác máy tính giáo dục',uno='Yolo UNO';
+  return [
+    ['Camera AI Vision','Bộ',vision],['Bộ Module AI Vision','Bộ',vision],
+    ['Yolo UNO','Bộ',uno],['Yolo:UNO','Bộ',uno],
+    ['Mạch UNO - Mạch Arduino lập trình IoT và AI (kèm vỏ)','Bộ',uno],
+    ['Yolo UNO - Mạch aduino Lập trình IoT và AI (Kèm cáp Tybe C và vỏ)','Bộ',uno],
+    ['Yolo UNO – Mạch Arduino lập trình IoT và AI (Kèm Cáp Type C và vỏ)','Bộ',uno]
+  ];
+}
+function bngConfirmedSkuV4_(name,unit){
+  const key=bngStockKeyV4_(name,unit);
+  const exact=bngConfirmedNamesV4_().find(([raw,u])=>bngStockKeyV4_(raw,u)===key);
+  if(exact)return exact[2];
+  // Chỉ mở rộng các tên thiết bị chính UNO đã được xác nhận, không suy từ
+  // mọi mạch Arduino UNO hoặc model có hậu tố khác.
+  if(bngStockKeyV4_('',unit)===bngStockKeyV4_('','Bộ')&&typeof bngAiCoreKey_==='function'){
+    const core=bngAiCoreKey_(name);
+    const names=['Yolo UNO','Yolo:UNO','Yolo UNO - Mạch Arduino lập trình IoT và AI',
+      'Yolo:UNO - Mạch Arduino lập trình IoT và AI','Mạch UNO - Mạch Arduino lập trình IoT và AI'];
+    if(names.some(n=>bngAiCoreKey_(n)===core))return 'Yolo UNO';
+  }
+  return '';
 }
 function bngConfirmedSkuFixesV4_(catalog,formulas,review,reviewFormulas){
   const norm=s=>String(s).normalize('NFC').toLowerCase().replace(/\s+/g,'');
   const key=(s,u)=>JSON.stringify([norm(s),norm(u)]);
-  const aliases=new Map(bngConfirmedNamesV4_().map(([name,unit,sku])=>[key(name,unit),sku]));
   const fixes=[];
   for(let i=0;i<catalog.length;i++){
     const [raw,unit,label,opening]=catalog[i];
-    const target=aliases.get(key(raw,unit)),state=review[i]?.[3];
-    if(!target||!review[i]||!reviewFormulas[i]||formulas[i]?.[2]||formulas[i]?.[3]||reviewFormulas[i].some(Boolean))continue;
+    const target=bngConfirmedSkuV4_(raw,unit),state=review[i]?.[3];
+    if(!target||norm(raw)===norm(target)||!review[i]||!reviewFormulas[i]||formulas[i]?.[2]||formulas[i]?.[3]||reviewFormulas[i].some(Boolean))continue;
     // Chỉ cập nhật dòng chưa duyệt có SKU nguyên bản hoặc đã khớp tên đúng.
     if(!['','Chưa khớp','Thiếu dữ liệu','Lỗi AI','Chờ duyệt'].includes(state)||
       (!state&&review[i].slice(0,3).some(v=>v!==''))||
@@ -440,7 +460,6 @@ function bngNamesV4_() {
     ["Module gia tốc MP U6050 (Kèm dây và hộp)", "Cái", "Module gia tốc MPU6050"],
     ["Module màn hình Ol ed 0.96″ (kèm dây tí n hiệu 20cm)", "Bộ", "Module màn hình OLED 0.96″"],
     ["Module điều khiển đ ộng cơ V1 (Kèm dây tín hiệu 20cm)", "Cái", "Module điều khiển động cơ V1"],
-    ["Yolo UNO - Mạch aduino Lập trình IoT và AI ( Kèm cáp Tybe C và vỏ)", "Bộ", "Yolo UNO"],
     ["Động cơ Servo MG996R 180 độ", "Cái", "Động cơ Servo MG996R 180 độ"],
     ["Động cơ Smart Power Servo", "Cái", "Động cơ Smart Power Servo"]
   ];

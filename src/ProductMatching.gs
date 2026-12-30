@@ -16,14 +16,24 @@ function bngAiAutoKey_(s){
     .replace(/\baduino\b/g,'arduino').replace(/\btybe\b/g,'type').replace(/\bkít\b/g,'kit')
     .replace(/[‐‑‒–—―]/g,'-').replace(/\s*([(),:-])\s*/g,'$1').replace(/\s+/g,' ');
 }
-// Điểm Gemini chỉ là một điều kiện. Không tự gộp nếu tên trên HĐ khác loại,
-// phụ kiện, phiên bản hoặc mô tả (kể cả khi AI cho điểm rất cao).
+// Chỉ bỏ hậu tố phụ kiện đi kèm được liệt kê rõ ràng. Không bỏ model,
+// phiên bản, điện áp, cấu hình bộ kit hoặc phụ kiện bán thành dòng riêng.
+function bngAiCoreKey_(s){
+  const key=bngAiAutoKey_(s);
+  const m=key.match(/^(.*?)(?:\(kèm\s+([^()]*)\)|(?:[-,]|\s+)kèm\s+([^()]*))$/);
+  if(!m)return key;
+  const core=m[1].trim();
+  const accessories=(m[2]||m[3]).trim().split(/\s*(?:,|\+| và )\s*/);
+  const simple=/^(?:vỏ(?: bảo vệ)?|hộp(?: đựng)?|(?:dây|cáp)(?: (?:usb(?:[ -]?[ac]| type[ -]?c)?|type[ -]?c|tín hiệu|nối))?(?: \d+(?:[.,]\d+)?\s*(?:cm|m))?)$/;
+  return core&&accessories.every(a=>simple.test(a))?core:key;
+}
+// Điểm Gemini không đủ để tự gộp nếu thiết bị chính chưa khớp chắc chắn.
 function bngAiAutoReview_(x,rows,y,score){
   if(!Number.isFinite(score)||score<0.95)return 'Gemini dưới 95% • Cần duyệt thủ công.';
-  const key=bngAiAutoKey_(x.name);
-  if(!y||!key||bngAiKey_(x.unit)!==bngAiKey_(y.unit)||key!==bngAiAutoKey_(y.name))
-    return 'Tên gốc chưa khớp chắc chắn • Kiểm tra model, linh kiện/bộ, quy cách và phụ kiện.';
-  if(rows.some(z=>z.group!==x.group&&z.group!==y.group&&bngAiKey_(z.unit)===bngAiKey_(x.unit)&&bngAiAutoKey_(z.name)===key))
+  const key=bngAiCoreKey_(x.name);
+  if(!y||!key||bngAiKey_(x.unit)!==bngAiKey_(y.unit)||key!==bngAiCoreKey_(y.name))
+    return 'Tên gốc chưa khớp chắc chắn • Kiểm tra thiết bị chính, model, linh kiện/bộ và quy cách.';
+  if(rows.some(z=>z.group!==x.group&&z.group!==y.group&&bngAiKey_(z.unit)===bngAiKey_(x.unit)&&bngAiCoreKey_(z.name)===key))
     return 'Có nhiều SKU cùng tên chuẩn hóa • Cần duyệt thủ công.';
   return '';
 }
@@ -62,7 +72,7 @@ function bngAiIndex_(rows){
   for(const x of rows){
     x.group=JSON.stringify([bngAiKey_(x.unit),bngAiKey_(x.sku)]);
     counts.set(x.group,(counts.get(x.group)||0)+1);
-    x.norm=bngAiNorm_(x.name);
+    x.norm=bngAiNorm_(bngAiCoreKey_(x.name));
     x.words=new Set(x.norm.split(' ').filter(t=>t.length>1));
     x.digits=(x.norm.match(/\d+/g)||[]).join('|');
   }
@@ -94,7 +104,7 @@ function bngAiPlan_(rows,remote,verifyExact){
     const choices=bngAiOptions_(x,rows);
     if(!choices.length)continue;
     if(!verifyExact && choices[0].score===2 && !choices.slice(1).some(o=>o.score===2)){
-      proposals.push({id:x.id,target:choices[0].y.id,reason:'Quy tắc • Tên khớp sau chuẩn hóa',score:''});
+      proposals.push({id:x.id,target:choices[0].y.id,reason:'Quy tắc • Thiết bị chính khớp sau chuẩn hóa',score:''});
     }else if(remote){
       batch.push({id:x.id,name:x.name,unit:x.unit,options:choices.map(({y})=>({id:y.id,name:y.name,sku:y.sku}))});
     }

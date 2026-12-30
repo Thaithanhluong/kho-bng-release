@@ -115,7 +115,7 @@ summary{font-weight:bold;cursor:pointer;color:#005e50}details[open] summary{marg
 <div class="row"><h2 id="aiCount">Chờ duyệt</h2><button id="aiReload">Tải lại</button></div>
 <div id="aiStatus" role="status"></div>
 <div id="aiList"></div>
-<small>Kiểm tra model, phụ kiện và thông số trước khi gộp. Điểm AI chỉ để tham khảo. Dòng đã duyệt hoặc giữ riêng sẽ được bỏ qua.</small>
+<small>Kiểm tra thiết bị chính, model và thông số. Dây/cáp, hộp, vỏ đi kèm không tách SKU khi cùng thiết bị chính. Điểm AI chỉ để tham khảo. Dòng đã duyệt hoặc giữ riêng sẽ được bỏ qua.</small>
 </section>
 </div>
 <div id="settings" hidden>
@@ -184,8 +184,8 @@ function showSkuToggle(config){
  approveEnabled=aiKeySaved&&!!config.approve;
  $('skuApprove').checked=approveEnabled;
  $('skuApprove').disabled=!aiKeySaved||aiBusy||busy||erasing;
- $('approvalHint').textContent=approveEnabled?'Bật • Tự duyệt khi tên gốc khớp chắc chắn và Gemini ≥ 95%; trường hợp khác cần duyệt.':'Tắt • Bạn duyệt trước khi đổi cột C.';
- $('scanMode').textContent=approveEnabled?'Tự duyệt chỉ khi tên gốc khớp chắc chắn và Gemini ≥ 95%.':'Duyệt thủ công.';
+ $('approvalHint').textContent=approveEnabled?'Bật • Tự duyệt khi thiết bị chính khớp chắc chắn và Gemini ≥ 95%; trường hợp khác cần duyệt.':'Tắt • Bạn duyệt trước khi đổi cột C.';
+ $('scanMode').textContent=approveEnabled?'Tự duyệt chỉ khi thiết bị chính khớp chắc chắn và Gemini ≥ 95%.':'Duyệt thủ công.';
  $('skuAuto').checked=skuEnabled;
  $('skuAuto').disabled=!aiKeySaved||aiBusy||busy||erasing;
  $('skuHint').textContent=!aiKeySaved?'Mở Đối chiếu SKU · Gemini để lưu API key.':
