@@ -86,6 +86,7 @@ function bngRun_(onlyReport,mode) {
   const u=bngUser_(), p=PropertiesService.getScriptProperties();
   const key='BNG_REPORT_INPUT_V1', pending='BNG_REFRESH_PENDING';
   const job={busy:true,id:Utilities.getUuid(),start:Date.now(),mode:mode};
+  let aiCheckpointReady=false;
   bngCurrent6_=job.id;
   function stage(text){job.text=text;u.setProperty('job6',JSON.stringify(job));}
   try {
@@ -96,6 +97,10 @@ function bngRun_(onlyReport,mode) {
         throw Error('Hãy xác nhận hai thư mục trong phần Cài đặt tự động.');
       }
       bngExpected7_=config.rev;
+      // Khởi tạo mốc TRƯỚC khi quét: lần nâng cấp đầu không gửi lại kho cũ.
+      // Không làm gián đoạn đồng bộ kho nếu riêng mốc AI gặp lỗi.
+      try{bngGemInvoiceCheckpoint_(false);aiCheckpointReady=true;}
+      catch(e){console.warn('Chưa kiểm tra được mốc hóa đơn Gemini; bỏ qua AI ở lượt này.');}
     }
     const deferred=!!p.getProperty(pending);
     if(!onlyReport && !(deferred && mode==='Theo lịch')) {
@@ -118,6 +123,9 @@ function bngRun_(onlyReport,mode) {
     }
     const log72=SpreadsheetApp.getActiveSpreadsheet().getSheetByName('BNG_LOG');
     if(!job.paused && (log72.getLastRow()<2 || !log72.getRange(2,7,log72.getLastRow()-1,1).getValues().some(r=>['OK','DRAFT'].includes(r[0])))){
+      if(!onlyReport && aiCheckpointReady){
+        try{bngGemInvoiceCheckpoint_(true,true);}catch(e){console.warn('Chưa lưu được mốc Gemini của kho trống.');}
+      }
       if(job.stats && job.stats[5]) throw Error('Không có hóa đơn OK. '+(job.detail||'Xem BNG_LOG cột O.'));
       job.paused=true;job.text='Chưa có hóa đơn. Giữ nguyên báo cáo.';
     }
@@ -135,17 +143,21 @@ function bngRun_(onlyReport,mode) {
           job.text='Đã cập nhật 4 báo cáo • '+report.matHang+' SKU • Ẩn '+report.kiemTraTon.hidden+'.';
         }
       } else job.text='Dữ liệu không đổi.';
-      if(!onlyReport&&!p.getProperty(pending)&&!bngStopping_()&&Date.now()-job.start<200000&&
+      if(!onlyReport&&aiCheckpointReady&&!p.getProperty(pending)&&!bngStopping_()&&Date.now()-job.start<200000&&
           bngAutoSkuState_().auto&&Date.now()>Number(u.getProperty('BNG_GEM_RETRY')||0)){
         const reportText=job.text;
         try{
-          stage('Đang đối chiếu SKU…');
-          const resultText=bngAiScan_(true,false,true);
-          job.text=(p.getProperty(pending)?'':reportText+' ')+resultText;
-          if(p.getProperty(pending))job.error=true;
+          // Ghi mốc nguyên tử trước API. Nếu HTTP lỗi hoặc phản hồi hỏng,
+          // không tự đốt thêm token cho cùng bộ hóa đơn ở những lượt sau.
+          if(bngGemInvoiceCheckpoint_(true)){
+            stage('Hóa đơn thay đổi • Đang đối chiếu SKU…');
+            const resultText=bngAiScan_(true,false,true);
+            job.text=(p.getProperty(pending)?'':reportText+' ')+resultText;
+            if(p.getProperty(pending))job.error=true;
+          }else job.text=reportText+' • Không gọi Gemini: hóa đơn không đổi.';
         }catch(aiError){
           u.setProperty('BNG_GEM_RETRY',String(Date.now()+3600000));
-          job.text=reportText+' Tạm dừng AI 1 giờ • '+aiError.message;
+          job.text=reportText+' • AI lỗi, không tự gọi lại đợt đã thử. Có thể quét Gemini thủ công. '+aiError.message;
         }
       }
       if(job.stats && job.stats[5]) throw Error(job.text+' Có '+job.stats[5]+' lỗi quét. Lọc ERROR ở cột G, xem cột O trong BNG_LOG. '+(job.detail||''));
@@ -163,6 +175,38 @@ function bngRun_(onlyReport,mode) {
     } finally {bngCurrent6_='';lock.releaseLock();}
   }
   return bngView();
+}
+// Mốc riêng của AI: chỉ hóa đơn thực sự được ghi nhận (OK/DRAFT).
+// Không đưa thời điểm quét, tên file, báo cáo, danh mục, lỗi hay bản trùng vào mốc.
+function bngGemInvoiceCheckpoint_(consume,emptyOnly){
+  const ss=SpreadsheetApp.getActiveSpreadsheet();
+  const p=PropertiesService.getScriptProperties(), key='BNG_GEM_INVOICES_V1', prefix=ss.getId()+'|';
+  const known=v=>!!v&&v.startsWith(prefix);
+  if(!consume&&known(p.getProperty(key)))return false;
+  return bngAiLock_(()=>{
+    const prev=p.getProperty(key);
+    if(!consume&&known(prev))return false;
+    const log=ss.getSheetByName('BNG_LOG');
+    if(!log)throw Error('Thiếu BNG_LOG.');
+    const n=log.getLastRow()-1, accepted=[];
+    for(let i=0;i<n;i+=200){
+      const len=Math.min(200,n-i);
+      const rows=log.getRange(i+2,5,len,3).getValues(); // E:G loại, khóa, trạng thái
+      const hashes=log.getRange(i+2,14,len,1).getValues(); // N: SHA PDF
+      rows.forEach(([type,id,status],j)=>{
+        if((type==='IMPORT'||type==='EXPORT')&&['OK','DRAFT'].includes(status))
+          accepted.push(JSON.stringify([type,id,status,hashes[j][0]]));
+      });
+    }
+    // Không phụ thuộc thứ tự dòng. SHA PDF phân biệt bản nháp được cập nhật.
+    if(emptyOnly&&accepted.length)return false;
+    accepted.sort();
+    const stamp=prefix+bngHash_(JSON.stringify(accepted));
+    if(known(prev)&&prev===stamp)return false;
+    p.setProperty(key,stamp);
+    // Nếu thiếu mốc (cập nhật/copy), chỉ thiết lập mốc; không chạy lại kho cũ.
+    return consume&&known(prev);
+  });
 }
 function bngInputState_() {
   const ss=SpreadsheetApp.getActiveSpreadsheet();
@@ -252,7 +296,7 @@ function bngClear71_(plan){
   p.deleteProperty('BNG_FOLDERS_7');
   const handlers=['runBNGAuto','scanAllInvoices','syncInventoryV4','refreshInventoryV4'];
   bngClocks_().filter(t=>handlers.includes(t.getHandlerFunction())).forEach(t=>ScriptApp.deleteTrigger(t));
-  ['BNG_TEMP76','BNG_PDF_SCAN_V1','BNG_PDF_SCAN_V2','BNG_PDF_SCAN_V3','BNG_REPORT_INPUT_V1','BNG_REFRESH_PENDING','BNG_STOCK_AUDIT_V1']
+  ['BNG_TEMP76','BNG_PDF_SCAN_V1','BNG_PDF_SCAN_V2','BNG_PDF_SCAN_V3','BNG_REPORT_INPUT_V1','BNG_REFRESH_PENDING','BNG_STOCK_AUDIT_V1','BNG_GEM_INVOICES_V1']
     .forEach(k=>p.deleteProperty(k));
   ['BNG_GEM_APPROVE','BNG_GEM_AUTO','BNG_GEM_MODEL','BNG_GEM_KEY','BNG_GEM_RETRY','clock6','minutes6','job6','last6','stop6','approved7','BNG_PDF_SCAN_V1'].forEach(k=>u.deleteProperty(k));
   // Dọn kết quả trước, nhật ký nguồn cuối cùng. Giữ nguyên tên và vị trí tab.

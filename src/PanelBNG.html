@@ -105,8 +105,8 @@ summary{font-weight:bold;cursor:pointer;color:#005e50}details[open] summary{marg
 <label for="gemModel">Model</label>
 <input id="gemModel" list="gemModels" autocomplete="off" spellcheck="false">
 <datalist id="gemModels"><option value="gemini-3.1-flash-lite"><option value="gemini-3.5-flash-lite"><option value="gemini-3.8-flash"></datalist>
-<label class="aiCheck"><input id="gemAuto" type="checkbox"> Tự đề xuất sau khi quét hóa đơn</label>
-<small>Mỗi lượt tối đa 20 tên gửi Gemini. Dùng khóa của tài khoản chạy lịch. Giữ trống ô khóa khi chỉ đổi model.</small>
+<label class="aiCheck"><input id="gemAuto" type="checkbox"> Tự đề xuất khi dữ liệu hóa đơn thay đổi</label>
+<small>Tự động tối đa 20 tên mỗi đợt hóa đơn thay đổi. Không thử lại đợt cũ; hãy quét thủ công nếu cần. Dùng khóa của tài khoản chạy lịch. Giữ trống ô khóa khi chỉ đổi model.</small>
 <button id="gemSave" class="primary full">Lưu cài đặt</button>
 <div class="row"><button class="full" id="gemTest">Thử kết nối</button><button class="full red" id="gemRemove">Xóa khóa</button></div>
 </details>
@@ -189,7 +189,7 @@ function showSkuToggle(config){
  $('skuAuto').checked=skuEnabled;
  $('skuAuto').disabled=!aiKeySaved||aiBusy||busy||erasing;
  $('skuHint').textContent=!aiKeySaved?'Mở Đối chiếu SKU · Gemini để lưu API key.':
-   skuEnabled?'Đang tự đối chiếu sau khi quét hóa đơn.':'Đã tắt. Bật để tự đề xuất SKU cho tài khoản này.';
+   skuEnabled?'Chỉ đối chiếu tự động khi hóa đơn được ghi nhận thay đổi. Không gọi lại nếu dữ liệu hóa đơn không đổi.':'Đã tắt. Bật để tự đề xuất SKU cho tài khoản này.';
 }
 $('skuAuto').onchange=()=>saveSkuToggle(false);
 $('skuApprove').onchange=()=>saveSkuToggle(true);
