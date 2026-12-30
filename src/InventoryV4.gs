@@ -36,23 +36,42 @@ function refreshInventoryV4() {
     const catalog=dm && dm.getLastRow() ? dm.getRange(1,1,dm.getLastRow(),5).getValues() : [];
     if (catalog.length && JSON.stringify(catalog.shift())!==JSON.stringify(head))
       throw Error('BNG_DM khác cấu trúc, dừng để bảo vệ dữ liệu.');
-    const result=bngBuildV4_(rows,catalog,bngSuppliers74_(),PropertiesService.getScriptProperties().getProperty('BNG_TEMP76')!=='OFF');
+    // Tên đồng nghĩa đã xác nhận chỉ thay thế SKU chưa duyệt, không ghi đè
+    // lựa chọn riêng, công thức hoặc tồn đầu có thể cần đối chiếu.
+    const range=dm && catalog.length?dm.getRange(2,1,catalog.length,5):null;
+    const formulas=range?range.getFormulas():[];
+    const aiHeader=dm && dm.getMaxColumns()>=9 &&
+      JSON.stringify(dm.getRange(1,6,1,4).getValues()[0])===JSON.stringify(bngAiHeaders_());
+    const reviewArea=range && aiHeader?dm.getRange(2,6,catalog.length,4):null;
+    const review=reviewArea?reviewArea.getValues():[], reviewFormulas=reviewArea?reviewArea.getFormulas():[];
+    const fixes=bngConfirmedSkuFixesV4_(catalog,formulas,review,reviewFormulas);
+    const effective=catalog.map(r=>r.slice());
+    for(const {i,sku} of fixes)effective[i][2]=sku;
+    const result=bngBuildV4_(rows,effective,bngSuppliers74_(),PropertiesService.getScriptProperties().getProperty('BNG_TEMP76')!=='OFF');
     // Chỉ cập nhật ô văn bản OCR bị tách. Không ghi đè công thức hoặc chỉnh sửa vừa phát sinh.
-    if(dm && catalog.length){
-      const range=dm.getRange(2,1,catalog.length,3);
-      const formulas=range.getFormulas(), groups=new Map();
+    if(range){
+      const groups=new Map(),fixedRows=new Set(fixes.map(x=>x.i));
       catalog.forEach((row,i)=>{
         for(const col of [0,2]){
+          if(col===2 && fixedRows.has(i))continue;
           const val=row[col],clean=bngDisplay75_(val);
           if(!val || clean===val || formulas[i][col] || typeof val!=='string') continue;
           if(!groups.has(clean))groups.set(clean,[]);
           groups.get(clean).push((col===0?'A':'C')+(i+2));
         }
       });
-      if(groups.size){
+      if(groups.size||fixes.length){
         const current=range.getValues();
-        if(current.some((r,i)=>r.some((v,c)=>v!==catalog[i][c])))throw Error('BNG_DM vừa thay đổi. Hãy làm mới lại.');
+        if(JSON.stringify(current)!==JSON.stringify(catalog)||JSON.stringify(range.getFormulas())!==JSON.stringify(formulas)||
+          (fixes.length && (JSON.stringify(reviewArea.getValues())!==JSON.stringify(review)||
+            JSON.stringify(reviewArea.getFormulas())!==JSON.stringify(reviewFormulas))))
+          throw Error('BNG_DM vừa thay đổi. Hãy làm mới lại.');
         for(const [label,cells] of groups)dm.getRangeList(cells).setValue(label);
+        for(const {i,sku} of fixes){
+          dm.getRange(i+2,3).setNumberFormat('@').setValue(sku);
+          dm.getRange(i+2,6,1,4).setValues([[sku,'','Quy tắc • Tên đồng nghĩa đã xác nhận','Đã duyệt']]);
+          dm.getRange(i+2,9).setNotes([['']]);
+        }
       }
     }
     const target=dm || ss.insertSheet('BNG_DM');
@@ -264,8 +283,34 @@ function bngBuildV4_(rows,catalog,suppliers=new Map(),includeDrafts=true) {
   });
   return {buy,sell,stock,months:[...monthly.values(),total],add,skip,review,drafts};
 }
+// Bí danh cụ thể đã được người dùng xác nhận; không dùng so khớp mơ hồ.
+function bngConfirmedNamesV4_(){
+  const sku='Bộ AI Vision – Thị giác máy tính giáo dục';
+  return [['Camera AI Vision','Bộ',sku],['Bộ Module AI Vision','Bộ',sku]];
+}
+function bngConfirmedSkuFixesV4_(catalog,formulas,review,reviewFormulas){
+  const norm=s=>String(s).normalize('NFC').toLowerCase().replace(/\s+/g,'');
+  const key=(s,u)=>JSON.stringify([norm(s),norm(u)]);
+  const aliases=new Map(bngConfirmedNamesV4_().map(([name,unit,sku])=>[key(name,unit),sku]));
+  const fixes=[];
+  for(let i=0;i<catalog.length;i++){
+    const [raw,unit,label,opening]=catalog[i];
+    const target=aliases.get(key(raw,unit)),state=review[i]?.[3];
+    if(!target||!review[i]||!reviewFormulas[i]||formulas[i]?.[2]||formulas[i]?.[3]||reviewFormulas[i].some(Boolean))continue;
+    // Chỉ cập nhật dòng chưa duyệt có SKU nguyên bản hoặc đã khớp tên đúng.
+    if(!['','Chưa khớp','Thiếu dữ liệu','Lỗi AI','Chờ duyệt'].includes(state)||
+      (!state&&review[i].slice(0,3).some(v=>v!==''))||
+      (norm(label)!==norm(raw)&&norm(label)!==norm(target)))continue;
+    // Không tự chuyển tồn đầu; không thay mapping nếu tên chuẩn đã được đổi riêng.
+    if(norm(label)!==norm(target)&&(Number(opening)||catalog.some(r=>
+      key(r[0],r[1])===key(target,unit)&&norm(r[2])!==norm(target))))continue;
+    fixes.push({i,sku:target});
+  }
+  return fixes;
+}
 function bngNamesV4_() {
   return [
+    ...bngConfirmedNamesV4_(),
     ["Kit lắp ráp dự án sá ng tạo STEM Starte r Kit", "Bộ", "STEM Starter Kit"],
     ["Sách Dự án STEM Zero to Hero", "Cuốn", "Sách Dự án STEM Zero to Hero"],
     ["ORC Control Hub", "Cái", "ORC Control Hub"],
