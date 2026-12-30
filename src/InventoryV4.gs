@@ -1,5 +1,9 @@
 // Kho BNG • InventoryV4
-function syncInventoryV4() {
+function syncInventoryV4(event) {
+  if(bngSkipOldClock_(event))return;
+  return bngCurrent6_?syncInventoryV4_():bngSharedTask_('Đồng bộ kho',syncInventoryV4_);
+}
+function syncInventoryV4_() {
   const scan = scanAllInvoices();
   if (!scan) {
     console.log('Chưa quét hết. Chạy lại syncInventoryV4 để tiếp tục.');
@@ -10,7 +14,11 @@ function syncInventoryV4() {
   return refreshInventoryV4();
 }
 
-function refreshInventoryV4() {
+function refreshInventoryV4(event) {
+  if(bngSkipOldClock_(event))return;
+  return bngCurrent6_?refreshInventoryV4_():bngSharedTask_('Làm mới báo cáo',refreshInventoryV4_);
+}
+function refreshInventoryV4_() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) throw Error('Đang chạy một lượt khác.');
   const props=PropertiesService.getScriptProperties();

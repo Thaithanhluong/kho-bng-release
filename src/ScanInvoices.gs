@@ -1,5 +1,9 @@
 // Kho BNG • ScanInvoices
-function scanAllInvoices() {
+function scanAllInvoices(event) {
+  if(bngSkipOldClock_(event))return;
+  return bngCurrent6_?scanAllInvoices_():bngSharedTask_('Quét hóa đơn',scanAllInvoices_);
+}
+function scanAllInvoices_() {
   const key = 'BNG_PDF_SCAN_V3';
   const deadline = Date.now() + 4.5 * 60 * 1000;
   const lock = LockService.getScriptLock();
@@ -384,22 +388,31 @@ function bngCheckFolders(input,output){
 }
 function bngSaveFolders(input,output,rev){
   const checked=bngCheckFolders(input,output);
-  const lock=LockService.getScriptLock();
-  if(!lock.tryLock(1000))throw Error('Đang xử lý dữ liệu. Thử lưu lại khi lượt chạy kết thúc.');
-  try{
-    const prev=bngGetFolders();
-    if(prev.rev!==rev)throw Error('Cấu hình vừa được thay đổi. Mở lại phần cài đặt.');
-    const changed=prev.input!==checked.input || prev.output!==checked.output;
-    const next={ss:SpreadsheetApp.getActiveSpreadsheet().getId(),input:checked.input,output:checked.output,
-      rev:changed?Utilities.getUuid():prev.rev};
-    const props=PropertiesService.getScriptProperties();
-    if(changed){
-      props.setProperty('BNG_FOLDERS_7',JSON.stringify(next));
-      ['BNG_PDF_SCAN_V3','BNG_REPORT_INPUT_V1','BNG_REFRESH_PENDING'].forEach(k=>props.deleteProperty(k));
-    }
-    PropertiesService.getUserProperties().setProperty('approved7',next.rev);
-    return {rev:next.rev,changed:changed};
-  }finally{lock.releaseLock();}
+  return bngControl_(()=>{
+    if(bngSharedBusy_())throw Error('Đợi lượt kho đang chạy hoàn tất trước khi lưu thư mục.');
+    const lock=LockService.getScriptLock();
+    if(!lock.tryLock(1000))throw Error('Đang xử lý dữ liệu. Thử lưu lại khi lượt chạy kết thúc.');
+    try{
+      const prev=bngGetFolders();
+      if(prev.rev!==rev)throw Error('Cấu hình vừa được thay đổi. Mở lại phần cài đặt.');
+      const changed=prev.input!==checked.input || prev.output!==checked.output;
+      const next={ss:SpreadsheetApp.getActiveSpreadsheet().getId(),input:checked.input,output:checked.output,
+        rev:changed?Utilities.getUuid():prev.rev};
+      const props=PropertiesService.getScriptProperties();
+      if(changed){
+        props.setProperty('BNG_FOLDERS_7',JSON.stringify(next));
+        ['BNG_PDF_SCAN_V3','BNG_REPORT_INPUT_V1','BNG_REFRESH_PENDING'].forEach(k=>props.deleteProperty(k));
+      }
+      PropertiesService.getUserProperties().setProperty('approved7',next.rev);
+      const shared=bngSharedRead_();
+      if(shared){
+        if(changed){shared.enabled=false;shared.next=0;shared.approvedRev='';}
+        if(bngSharedOwner_(shared))shared.approvedRev=next.rev;
+        bngSharedWrite_(shared);
+      }
+      return {rev:next.rev,changed:changed};
+    }finally{lock.releaseLock();}
+  });
 }
 
 // Dùng quy tắc xác định, không dựa vào tên PDF hay yêu cầu có chữ STEM.

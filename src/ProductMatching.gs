@@ -120,7 +120,7 @@ function bngAiState(){
       score:x.score===''?'':Math.round(x.score*100)+'%',reason:x.reason,token:x.note}))};
 }
 function bngAiScan(remote,repeat){
-  return bngAiScan_(remote===true,repeat===true,false);
+  return bngSharedTask_('Đối chiếu SKU',()=>bngAiScan_(remote===true,repeat===true,false));
 }
 function bngAiScan_(remote,repeat,automatic){
   const old=bngAiLock_(()=>bngAiRead_(true).rows);
@@ -132,9 +132,12 @@ function bngAiScan_(remote,repeat,automatic){
   const limit=automatic?20:100;
   const questions=batch.slice(0,limit);
   const responses=[];
+  let sent=0;
   for(let i=0;i<questions.length;i+=20){
+    if(bngStopping_())break;
     if(automatic && !bngGemConfig_().auto)return 'Đã tắt AI.';
-    responses.push(...bngGemFetch_(questions.slice(i,i+20)));
+    const part=questions.slice(i,i+20);
+    responses.push(...bngGemFetch_(part));sent+=part.length;
   }
   const changes=proposals.concat(responses.map(x=>({...x,score:x.score/100,reason:'Gemini • '+x.reason.replace(/[\r\n]/g,' ').slice(0,160)})));
   if(!changes.length)return 'Không có đề xuất mới.';
@@ -191,7 +194,7 @@ function bngAiScan_(remote,repeat,automatic){
       }
     }
     SpreadsheetApp.flush();
-    const rest=batch.length-questions.length+waiting;
+    const rest=batch.length-sent+waiting;
     return 'Tự duyệt '+applied+' • Chờ duyệt '+(total-applied)+
       (issues?' • '+issues+' dòng lỗi hoặc thiếu dữ liệu, xem BNG_DM cột H–I.':'')+
       (rest?' • Còn '+rest+' dòng, quét tiếp.':'');
@@ -210,6 +213,9 @@ function bngAiConflict_(x,rows,target){
   return '';
 }
 function bngAiDecide(id,token,accept){
+  return bngSharedTask_('Duyệt SKU',()=>bngAiDecide_(id,token,accept));
+}
+function bngAiDecide_(id,token,accept){
   if(!Number.isInteger(id)||typeof accept!=='boolean')throw Error('Lựa chọn không hợp lệ.');
   bngAiLock_(()=>{
     const {s,rows}=bngAiRead_(false);

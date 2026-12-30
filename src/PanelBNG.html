@@ -43,7 +43,7 @@ summary{font-weight:bold;cursor:pointer;color:#005e50}details[open] summary{marg
 <div><small>KHO BNG</small><h1>Đồng bộ hóa đơn</h1></div></header>
 <main><nav class="row"><button id="setup">Cài đặt tự động</button><button id="help">Hướng dẫn cài đặt</button></nav>
 <div id="home">
-<section id="intro" hidden><strong>Chờ xác nhận thư mục</strong><br>Chọn Cài đặt tự động để kết nối hai thư mục trước khi quét.</section>
+<section id="intro" hidden><strong>Chờ xác nhận thư mục</strong><br>Chọn Cài đặt tự động để xác nhận quyền đọc trước khi Chạy ngay. Bạn vẫn có thể điều khiển lịch chung nếu đã có người vận hành.</section>
 
 <section><div class="row"><h2>Điều khiển</h2><span id="state">Đang tải</span></div>
 <div id="msg" role="status">Đang kết nối Google Sheets…</div><div id="err" role="alert"></div>
@@ -54,12 +54,14 @@ summary{font-weight:bold;cursor:pointer;color:#005e50}details[open] summary{marg
 <button id="stockCheck" class="full" disabled>Kiểm tra dòng ẩn hiện tại</button>
 <small id="stockLive" role="status"></small></div>
 </section>
-<section><div class="row"><h2>Lịch tự động</h2><span id="badge">…</span></div>
+<section><div class="row"><h2>Lịch kho dùng chung</h2><span id="badge">…</span></div>
 <div class="row space"><select id="minutes" aria-label="Chu kỳ quét">
 <option value="1">Mỗi 1 phút</option><option value="5" selected>Mỗi 5 phút</option><option value="10">Mỗi 10 phút</option><option value="15">Mỗi 15 phút</option><option value="30">Mỗi 30 phút</option><option value="60">Mỗi 1 giờ</option></select>
 <button class="primary" id="apply" disabled>Bật lịch</button></div>
-<button id="off" class="full red" disabled>Tắt lịch</button>
-<div style="margin-top:7px"><small id="hint">Lịch của tài khoản hiện tại.</small></div></section>
+<button id="off" class="full red" disabled>Tạm dừng lịch kho</button>
+<button id="takeover" class="full" hidden disabled>Nhận vận hành kho</button>
+<small id="operatorStatus" style="display:block;margin-top:8px"></small>
+<div style="margin-top:7px"><small id="hint">Lịch chung cho mọi editor.</small></div></section>
 <section><button id="openAI" class="full">Đối chiếu SKU · Gemini</button>
 <label class="skuAuto"><input type="checkbox" id="skuAuto" disabled aria-describedby="skuHint"><span>Sử dụng Gemini tạo tên chuẩn/SKU mỗi khi phát hiện hóa đơn mới</span></label>
 <small id="skuHint" role="status">Đang kiểm tra cấu hình…</small>
@@ -80,10 +82,10 @@ summary{font-weight:bold;cursor:pointer;color:#005e50}details[open] summary{marg
 <button class="full" id="upCheck">Kiểm tra cập nhật</button>
 <button class="full primary" id="upNow">Cập nhật ngay</button>
 <button class="full" id="upBack" disabled>Khôi phục bản trước</button>
-<details><summary>Hướng dẫn cấp quyền</summary><small>Bật Google Apps Script API trong <a href="https://script.google.com/home/usersettings" target="_blank" rel="noopener noreferrer">cài đặt tài khoản</a> và <a href="https://console.cloud.google.com/apis/library/script.googleapis.com" target="_blank" rel="noopener noreferrer">dự án Google Cloud liên kết</a>. Mỗi Sheet chỉ nên có một người bật lịch. Code được sao lưu vào Drive của tài khoản cập nhật. Lịch này độc lập với quét hóa đơn.</small></details>
+<details><summary>Hướng dẫn cấp quyền</summary><small>Bật Google Apps Script API trong <a href="https://script.google.com/home/usersettings" target="_blank" rel="noopener noreferrer">cài đặt tài khoản</a> và <a href="https://console.cloud.google.com/apis/library/script.googleapis.com" target="_blank" rel="noopener noreferrer">dự án Google Cloud liên kết</a>. Chỉ một tài khoản nên bật lịch cập nhật phần mềm. Code được sao lưu vào Drive của tài khoản cập nhật. Lịch này độc lập với quét hóa đơn.</small></details>
 </section>
 <section><h2>Đặt lại kho</h2>
-<small>Hãy tạo bản sao và mở đúng bản sao trước khi xóa. PDF trên Drive vẫn được giữ.</small>
+<small>Chỉ người vận hành được xóa kho dùng chung sau khi tạm dừng. Hãy tạo bản sao trước. PDF trên Drive vẫn được giữ.</small>
 <button class="full red" id="erase" disabled>Xóa tất cả dữ liệu…</button>
 <div id="eraseNote" role="status" style="overflow-wrap:anywhere"></div></section>
 </div>
@@ -129,7 +131,7 @@ summary{font-weight:bold;cursor:pointer;color:#005e50}details[open] summary{marg
 <button class="full" id="check" disabled>Kiểm tra hai thư mục</button>
 <div id="result" role="status"></div>
 <div id="saveArea" hidden>
-<p>Kiểm tra đúng chiều vào và ra. Khi đổi nguồn, lịch sử và tồn đầu vẫn được giữ. Lịch có sẵn của bạn sẽ dùng cấu hình đã xác nhận.</p>
+<p>Kiểm tra đúng chiều vào và ra. Khi đổi nguồn, lịch sử và tồn đầu vẫn được giữ. Khi đổi thư mục, lịch kho tạm dừng. Tài khoản vận hành cần xác nhận nguồn mới rồi bật lại.</p>
 <button class="full primary" id="save">Xác nhận và lưu</button>
 </div>
 <div id="ready" hidden><button id="backRun" class="full primary">Về điều khiển và chọn lịch</button></div>
@@ -144,7 +146,7 @@ summary{font-weight:bold;cursor:pointer;color:#005e50}details[open] summary{marg
 <ol><li>Tắt lịch, đợi lượt quét hiện tại hoàn tất.</li><li>Mở riêng từng thư mục trên Drive rồi sao chép URL có <code>/folders/</code>. ID là đoạn sau <code>/folders/</code> đến trước dấu hỏi.</li><li>Chọn Cài đặt tự động, dán link vào đúng ô. Mỗi thư mục phải khác nhau. Scanner đọc PDF trực tiếp ở cấp này.</li><li>Kiểm tra tên, xác nhận và lưu. Chạy ngay, xem BNG_LOG rồi bật lịch.</li></ol>
 Việc đổi nguồn giữ lại hóa đơn cũ. Chỉ dùng chung bảng cho cùng một kho. Với bộ nhớ dùng chung của tổ chức, cần kiểm tra quyền và khả năng đọc bằng DriveApp.</details>
 <details><summary>Đổi tài khoản quản lý</summary>
-Tắt lịch bằng tài khoản cũ trước. Chia sẻ quyền sửa Sheets và quyền đọc các thư mục cùng PDF cho tài khoản mới. Đăng nhập tài khoản mới, mở panel, cấp quyền Google, kiểm tra và xác nhận lại hai thư mục. Chạy thử rồi bật một lịch duy nhất. Mỗi tài khoản chỉ thấy lịch của mình.</details>
+Tạm dừng lịch kho, đợi lượt hiện tại hoàn tất. Tài khoản mới cần quyền sửa Sheet và đọc PDF, cấp quyền Google, xác nhận hai thư mục, sau đó bấm Nhận vận hành kho rồi bật lịch. Trigger cũ không còn được chạy nghiệp vụ. Gemini dùng khóa của người vận hành mới.</details>
 <details><summary>Chuyển sang bảng tính khác</summary>
 Chọn Tệp → Tạo bản sao trong Google Sheets BNG đã cài Kho BNG để mang theo mã và cấu trúc. Bản sao có cả dữ liệu cũ. Kiểm tra quyền chia sẻ trước khi chuyển. Trên bảng trống đã cài đủ mã, chọn Kho BNG → Khởi tạo các sheet còn thiếu. Mở Tiện ích mở rộng → Apps Script → Dịch vụ, thêm Drive API v3 nếu thiếu. Tải lại bảng, xác nhận thư mục và chọn lịch. File Excel riêng lẻ không chứa Apps Script.</details>
 <details><summary>Không thấy PDF hoặc menu</summary>
@@ -155,7 +157,7 @@ Kiểm tra đúng tài khoản, quyền đọc trực tiếp, thư mục không 
 <footer>Kho BNG • · <span id="stamp">Đang kết nối</span></footer></main>
 <script>
 const $=id=>document.getElementById(id);
-let busy=false,changing=false,waiting=false,stopping=false,lastId='',dirty=false,serial=0,shown=0;
+let busy=false,changing=false,waiting=false,stopping=false,lastId='',dirty=false,serial=0,shown=0,sharedSchedule=null;
 function call(fn,...args){
  return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
 }
@@ -189,7 +191,7 @@ function showSkuToggle(config){
  $('skuAuto').checked=skuEnabled;
  $('skuAuto').disabled=!aiKeySaved||aiBusy||busy||erasing;
  $('skuHint').textContent=!aiKeySaved?'Mở Đối chiếu SKU · Gemini để lưu API key.':
-   skuEnabled?'Chỉ đối chiếu tự động khi hóa đơn được ghi nhận thay đổi. Không gọi lại nếu dữ liệu hóa đơn không đổi.':'Đã tắt. Bật để tự đề xuất SKU cho tài khoản này.';
+   sharedSchedule?.registered&&!sharedSchedule.operator?'Cài đặt cá nhân. Chỉ người vận hành chính gọi Gemini tự động; bạn vẫn có thể quét thủ công.':skuEnabled?'Chỉ đối chiếu tự động khi hóa đơn được ghi nhận thay đổi. Không gọi lại nếu dữ liệu hóa đơn không đổi.':'Đã tắt. Bật để tự đề xuất SKU cho tài khoản này.';
 }
 $('skuAuto').onchange=()=>saveSkuToggle(false);
 $('skuApprove').onchange=()=>saveSkuToggle(true);
@@ -212,7 +214,8 @@ async function saveSkuToggle(approval){
 };
 let stockChecking=false,stockCheckedAt=0;
 function render(s){
- const j=s.job||{},l=s.last;
+ const j=s.job||{},l=s.last,sc=s.schedule||{registered:!!s.count,enabled:!!s.count,operator:true,operatorApproved:s.approved};
+ sharedSchedule=sc;
  busy=!!j.busy;lastId=j.id||'';
  showSkuToggle(s.gemini);
  $('reportPending').hidden=busy||!s.reportPending;
@@ -227,23 +230,33 @@ function render(s){
  $('stockCheck').disabled=busy||waiting||stockChecking;
  $('state').textContent=busy?(s.stopping?'Sẽ dừng':'Đang chạy'):j.error?'Có lỗi':'Sẵn sàng';
  $('state').className=busy?'on':'';
- $('msg').textContent=s.stopping?'Đang chờ bước hiện tại hoàn tất.':j.text||'Quét cả hóa đơn vào và ra.';
+ $('msg').textContent=s.stopping?'Đang chờ bước hiện tại hoàn tất.':(j.actor?j.actor+' · ':'')+(j.text||'Quét cả hóa đơn vào và ra.');
  $('run').disabled=$('refresh').disabled=busy||waiting;
- $('stop').disabled=!busy||s.stopping||stopping||j.text==='Đang ghi báo cáo…';
- $('badge').textContent=!s.count?'Đã tắt':s.count>1?s.count+' lịch':s.minutes?'Bật · '+s.minutes+' phút':'Đang bật';
- $('badge').className=s.count?'on':'';
+ $('stop').disabled=!busy||s.stopping||stopping;
+ $('badge').textContent=!sc.registered?'Chưa cài':!sc.enabled?'Tạm dừng':s.minutes?'Bật · '+s.minutes+' phút':'Đang bật';
+ $('badge').className=sc.enabled?'on':'';
+ if(sc.enabled&&!sc.operatorApproved)$('badge').textContent='Chờ xác nhận';
  if(!dirty && s.minutes)$('minutes').value=String(s.minutes);
- $('apply').textContent=s.count?'Lưu lịch':'Bật lịch';
- $('off').disabled=!s.count||changing;
- $('apply').disabled=$('minutes').disabled=changing;
- $('hint').textContent=s.count>1?'Có lịch trùng. Lưu lại để gộp.':s.count&&!s.minutes?'Lịch cũ chưa rõ chu kỳ. Chọn và lưu lại.':s.count?'Tắt lịch vẫn giữ lượt đang chạy.':'Chỉ quản lý lịch của tài khoản này.';
+ const one=$('minutes').querySelectorAll('option')[0];
+ if(one)one.disabled=sc.registered&&!sc.operator&&sc.heartbeat>1;
+ $('apply').textContent=!sc.registered?'Cài lịch':sc.missing?'Khôi phục lịch':sc.enabled?'Lưu chu kỳ':'Tiếp tục lịch kho';
+ $('off').disabled=!sc.enabled||changing;
+ $('takeover').hidden=!sc.canTakeover;
+ $('takeover').disabled=!sc.canTakeover||!s.approved||changing||busy;
+ $('apply').disabled=changing||(!sc.registered&&!s.approved)||(sc.registered&&!sc.operatorApproved);
+ $('minutes').disabled=changing;
+ $('operatorStatus').textContent=!sc.registered?'Chưa có tài khoản vận hành.':sc.operator?'Bạn là tài khoản vận hành chính.':'Lịch kỹ thuật thuộc một editor khác.';
+ $('hint').textContent=sc.migration||(!sc.registered?'Chỉ một người nên cài lịch lần đầu.':!sc.operatorApproved?'Người vận hành cần xác nhận lại hai thư mục.':
+   sc.missing?'Không thấy trigger của bạn. Bấm Khôi phục lịch.':sc.stale?'Chưa nhận nhịp kỹ thuật gần đây. Kiểm tra tài khoản vận hành; có thể tạm dừng và chuyển vận hành.':
+   'Tạm dừng ngăn lượt tự động mới; Dừng yêu cầu kết thúc lượt hiện tại. Mọi editor thấy chung trạng thái.')+
+   (sc.lastTick?' Nhịp gần nhất: '+new Date(sc.lastTick).toLocaleString('vi-VN')+'.':'');
  $('intro').hidden=!!s.approved;
- if(!s.approved){$('run').disabled=$('apply').disabled=true;if(s.count)$('badge').textContent='Tạm ngưng'}
- $('erase').disabled=erasing||busy||waiting||changing;
+ if(!s.approved)$('run').disabled=true;
+ $('erase').disabled=erasing||busy||waiting||changing||(sc.registered&&(!sc.operator||sc.enabled));
  if(!l)$('when').textContent='Chưa có lượt chạy.';
  $('grid').replaceChildren();
  if(l){
-   $('when').textContent=l.mode+' · '+new Date(l.end).toLocaleString('vi-VN')+' · '+Math.round((l.end-l.start)/1000)+' giây';
+   $('when').textContent=(l.actor?l.actor+' · ':'')+l.mode+' · '+new Date(l.end).toLocaleString('vi-VN')+' · '+Math.round((l.end-l.start)/1000)+' giây';
    if(l.stats)l.stats.forEach((v,i)=>{
     const d=document.createElement('div'),b=document.createElement('b');
     d.className='stat'+(i>=4&&v?' warn':'');b.textContent=v;
@@ -267,13 +280,13 @@ async function poll(){
 }
 async function act(fn,...args){
  $('err').textContent='';
- if(fn==='bngSchedule'){changing=true;$('apply').disabled=$('off').disabled=$('minutes').disabled=true}
+ if(fn==='bngSchedule'||fn==='bngTakeover'){changing=true;$('apply').disabled=$('off').disabled=$('minutes').disabled=$('takeover').disabled=true}
  else if(fn==='bngStop'){stopping=true;$('stop').disabled=true}
  else{waiting=true;$('run').disabled=$('refresh').disabled=true;$('msg').textContent='Đang bắt đầu…';setTimeout(poll,800)}
- try{await call(fn,...args);if(fn==='bngSchedule')dirty=false}
+ try{await call(fn,...args);if(fn==='bngSchedule'||fn==='bngTakeover')dirty=false}
  catch(e){fail(e)}
  finally{
-  if(fn==='bngSchedule')changing=false;else if(fn==='bngStop')stopping=false;else waiting=false;
+  if(fn==='bngSchedule'||fn==='bngTakeover')changing=false;else if(fn==='bngStop')stopping=false;else waiting=false;
   await poll();
  }
 }
@@ -293,6 +306,7 @@ $('stockCheck').onclick=async()=>{
 $('stop').onclick=()=>act('bngStop',lastId);
 $('apply').onclick=()=>act('bngSchedule',Number($('minutes').value));
 $('off').onclick=()=>act('bngSchedule',0);
+$('takeover').onclick=()=>{if(confirm('Nhận lịch kỹ thuật từ tài khoản cũ? Gemini sẽ dùng khóa của bạn. Kho vẫn tạm dừng cho tới khi bấm Tiếp tục.'))act('bngTakeover')};
 let rev7='', checked7=null, epoch7=0;
 function page7(id){
  ['home','settings','guide','aiPage'].forEach(x=>$(x).hidden=x!==id);

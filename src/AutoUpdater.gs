@@ -133,6 +133,7 @@ function bngUpdateLock_(fn){
       if(!l||!l.tryLock(1000))throw Error('Kho đang bận. Hãy thử lại sau.');
       locks.push(l);
     }
+    if(typeof bngSharedBusy_==='function'&&bngSharedBusy_())throw Error('Kho đang có lượt xử lý chung. Thử cập nhật khi đã hoàn tất.');
     return fn();
   }finally{locks.reverse().forEach(l=>l.releaseLock());}
 }
