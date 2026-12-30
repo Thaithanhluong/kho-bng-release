@@ -98,8 +98,9 @@ function bngUpdateLock_(fn){
 }
 function bngUpdateCheck(){
   const m=bngLatest_();
-  bngProject_();
-  return Object.assign(bngUpdateState(),{latest:m.commit});
+  const current=bngFingerprint_(bngProject_());
+  const saved=PropertiesService.getScriptProperties().getProperty('UP_HASH');
+  return Object.assign(bngUpdateState(),{latest:m.commit,modified:!!saved&&current!==saved});
 }
 function bngUpdateTick(e){
   if(!e||!bngUpdateTimers_().some(t=>t.getUniqueId()===String(e.triggerUid)))return;
@@ -115,7 +116,7 @@ function bngInstall_(mode){
       const rev=p.getProperty('UP_REV')||'',restore=mode==='restore';
       if(mode==='auto'&&p.getProperty('UP_PAUSED')==='1')return;
       const m=restore?null:bngLatest_();
-      if(m&&m.commit===rev){note('Đã cập nhật mới nhất.');return bngUpdateState();}
+      if(mode==='auto'&&m.commit===rev)return;
       const old=bngProject_(),before=bngFingerprint_(old);
       if(mode==='auto'&&p.getProperty('UP_HASH')&&p.getProperty('UP_HASH')!==before)
         throw Error('Có sửa đổi cục bộ. Kiểm tra trước khi cập nhật thủ công.');
@@ -130,6 +131,11 @@ function bngInstall_(mode){
         next=backup.files;commit=backup.rev;
       }else{
         next=bngMergeRelease_(old,bngDownload_(m));commit=m.commit;
+        if(bngFingerprint_(next)===before){
+          p.setProperties({UP_REV:commit,UP_HASH:before});
+          note('Mã nguồn đã khớp bản phát hành.');
+          return bngUpdateState();
+        }
       }
       const body=JSON.stringify({project:ScriptApp.getScriptId(),rev,files:old});
       const copy=DriveApp.createFile('KhoBNG-backup-'+Date.now()+'.json',body,MimeType.PLAIN_TEXT);

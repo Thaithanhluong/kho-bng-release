@@ -416,7 +416,7 @@ function drawUpdate(s){
  $('upAuto').checked=!!s.hours&&!s.paused;
  if(s.hours)$('upHours').value=String(s.hours);
  $('upNote').textContent=(s.paused?'Đã tạm dừng tự cập nhật. ':'')+
-  (s.latest?(s.latest===s.commit?'Đang dùng bản mới nhất.':'Có bản '+s.latest.slice(0,10)):s.note||'Kiểm tra trước khi bật lịch.');
+  (s.modified?'Có chỉnh sửa cục bộ. Cập nhật thủ công sẽ ghi đè file cùng tên. ':s.latest?(s.latest===s.commit?'Đang dùng bản mới nhất.':'Có bản '+s.latest.slice(0,10)):s.note||'Kiểm tra trước khi bật lịch.');
 }
 async function updateTask(fn,...args){
  if(updating)return;
