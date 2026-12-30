@@ -1,0 +1,331 @@
+// Kho BNG • InventoryV4
+function syncInventoryV4() {
+  const scan = scanAllInvoices();
+  if (!scan) {
+    console.log('Chưa quét hết. Chạy lại syncInventoryV4 để tiếp tục.');
+    return;
+  }
+  if ([scan.IMPORT,scan.EXPORT].some(x=>x.folderError || x.errors))
+    console.warn('Có lỗi quét. Báo cáo chỉ gồm hóa đơn OK đã lưu.');
+  return refreshInventoryV4();
+}
+
+function refreshInventoryV4() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) throw Error('Đang chạy một lượt khác.');
+  try {
+    // Ghi dấu trước khi làm mới. Chỉ xóa sau khi cả bốn bảng đã được ghi.
+    const props=PropertiesService.getScriptProperties();
+    props.setProperty('BNG_REFRESH_PENDING','1');
+    const inputState=bngInputState_();
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    function sheet(name,r,c,header) {
+      const s=ss.getSheetByName(name);
+      if (!s || s.getRange(r,c).getValue() !== header) throw Error('Kiểm tra tiêu đề '+name+' dòng '+r);
+      return s;
+    }
+    const log=sheet('BNG_LOG',1,13,'JSON');
+    const buy=sheet('Nhap_Kho_HoaDon_Vao',1,1,'Số HĐ');
+    const sell=sheet('Ban_Ra_HoaDon_Ra',1,1,'Số HĐ');
+    const stock=sheet('Nhap_Xuat_Ton',4,2,'ĐVT');
+    const report=sheet('Tong_Hop',8,2,'Số HĐ vào');
+    if (log.getLastRow()<2) throw Error('Log trống. Giữ nguyên báo cáo.');
+    const rows=log.getRange(2,2,log.getLastRow()-1,12).getValues();
+    const head=['Tên trên hóa đơn','ĐVT','Tên chuẩn / SKU','Tồn đầu','Ghi chú'];
+    const dm=ss.getSheetByName('BNG_DM');
+    const catalog=dm && dm.getLastRow() ? dm.getRange(1,1,dm.getLastRow(),5).getValues() : [];
+    if (catalog.length && JSON.stringify(catalog.shift())!==JSON.stringify(head))
+      throw Error('BNG_DM khác cấu trúc, dừng để bảo vệ dữ liệu.');
+    const result=bngBuildV4_(rows,catalog,bngSuppliers74_(),PropertiesService.getScriptProperties().getProperty('BNG_TEMP76')!=='OFF');
+    // Chỉ cập nhật ô văn bản OCR bị tách. Không ghi đè công thức hoặc chỉnh sửa vừa phát sinh.
+    if(dm && catalog.length){
+      const range=dm.getRange(2,1,catalog.length,3);
+      const formulas=range.getFormulas(), groups=new Map();
+      catalog.forEach((row,i)=>{
+        for(const col of [0,2]){
+          const val=row[col],clean=bngDisplay75_(val);
+          if(!val || clean===val || formulas[i][col] || typeof val!=='string') continue;
+          if(!groups.has(clean))groups.set(clean,[]);
+          groups.get(clean).push((col===0?'A':'C')+(i+2));
+        }
+      });
+      if(groups.size){
+        const current=range.getValues();
+        if(current.some((r,i)=>r.some((v,c)=>v!==catalog[i][c])))throw Error('BNG_DM vừa thay đổi. Hãy làm mới lại.');
+        for(const [label,cells] of groups)dm.getRangeList(cells).setValue(label);
+      }
+    }
+    const target=dm || ss.insertSheet('BNG_DM');
+    if (!target.getLastRow()) {
+      target.getRange(1,1,1,5).setValues([head]).setBackground('#193655').setFontColor('#ffffff').setFontWeight('bold');
+      [425,85,320,105,260].forEach((w,i)=>target.setColumnWidth(i+1,w));
+      target.setFrozenRows(1);
+    }
+    if (result.add.length) {
+      const first=target.getLastRow()+1;
+      bngGrowV4_(target,first+result.add.length-1);
+      bngWriteV4_(target,first,result.add);
+    }
+    bngTableV4_(buy,2,13,result.buy,'buy');
+    bngTableV4_(sell,2,12,result.sell,'sell');
+    bngTableV4_(stock,5,8,result.stock,'stock');
+    bngTableV4_(report,9,8,result.months,'report');
+    const t=result.months[result.months.length-1];
+    const period=result.months.length===1?'Chưa có hóa đơn chính thức':result.months[0][0]+' – '+result.months[result.months.length-2][0];
+    report.getRange('A1').setValue('BÁO CÁO NHẬP - XUẤT - TỒN & THUẾ GTGT • '+period);
+    report.getRange('A2').setValue('CÔNG TY TNHH CÔNG NGHỆ VÀ GIÁO DỤC BNG | MST 2001396439 | '+t[1]+' HĐ vào, '+t[4]+' HĐ ra | Chờ kiểm tra: '+result.review+' | Nhập tạm: '+result.drafts);
+    report.getRange('E4').setValue('THUẾ GTGT ĐẦU VÀO');
+    report.getRange('G4').setValue('THUẾ GTGT ĐẦU RA');
+    [t[2],t[5],t[3],t[6]].forEach((v,i)=>report.getRange(5,i*2+1).setValue(v).setNumberFormat('#,##0'));
+    stock.getRange('A2').setValue(result.drafts?'Tồn gồm '+result.drafts+' bản chưa cấp số. Xem mã TẠM ở ghi chú. Tiền và VAT của bản tạm không cộng vào tổng.':'Tồn cuối = Tồn đầu tại BNG_DM + Nhập − Bán. Loại phí vận chuyển. Tồn âm cần đối chiếu chứng từ.');
+    SpreadsheetApp.flush();
+    props.setProperty('BNG_REPORT_INPUT_V1',inputState);
+    props.deleteProperty('BNG_REFRESH_PENDING');
+    const summary={hoaDonVao:t[1],hoaDonRa:t[4],dongNhap:result.buy.length-1,dongBan:result.sell.length-1,
+      matHang:result.stock.length,tonAm:result.stock.filter(x=>x[4]<0).length,soThang:result.months.length-1,
+      choDuyet:result.review,boQua:result.skip,themDanhMuc:result.add.length};
+    console.log(JSON.stringify(summary));
+    return summary;
+  } finally { lock.releaseLock(); }
+}
+
+function bngGrowV4_(s,end) {
+  const cap=s.getMaxRows();
+  if (end>cap) s.insertRowsAfter(cap,end-cap);
+}
+function bngWriteV4_(s,start,rows) {
+  // Luôn ghi theo lô, kích thước lô không giới hạn số dòng báo cáo.
+  for (let i=0;i<rows.length;i+=1000) {
+    const part=rows.slice(i,i+1000).map(row=>row.map(v=>typeof v==='string' && /^\s*=/.test(v) ? "'"+v : v));
+    s.getRange(start+i,1,part.length,part[0].length).setValues(part);
+  }
+}
+function bngTableV4_(s,start,width,rows,kind) {
+  const n=rows.length, end=start+n-1, old=s.getLastRow();
+  bngGrowV4_(s,end);
+  if (n) {
+    const body=s.getRange(start,1,n,width);
+    body.setBackgrounds(rows.map((r,i)=>Array(width).fill(i%2?'#eff4f9':'#ffffff')))
+      .setFontColor('#203851').setFontWeight('normal').setVerticalAlignment('middle').setWrap(true)
+      .setFontFamily('Arial').setFontSize(10).setHorizontalAlignment('left');
+    if (kind==='stock') {
+      s.getRange(start,3,n,3).setNumberFormat('#,##0');
+      s.getRange(start,2,n,5).setHorizontalAlignment('center');
+      const flags=s.getRange(start,5,n,2);
+      flags.setBackgrounds(rows.map((x,i)=>Array(2).fill(x[4]<0?'#fee2e2':i%2?'#eff4f9':'#ffffff')))
+        .setFontColors(rows.map(x=>x[4]<0?['#b91c1c','#b91c1c']:['#203851',x[4]>0?'#006b54':'#566575']))
+        .setFontWeights(rows.map(x=>Array(2).fill(x[4]<0?'bold':'normal')));
+    } else if (kind==='report') {
+      s.getRange(start,1,n,1).setNumberFormat('@');
+      s.getRange(start,2,n,7).setNumberFormat('#,##0').setHorizontalAlignment('right');
+      s.getRange(start,1,n,1).setHorizontalAlignment('center');
+    } else {
+      const vat=kind==='buy'?10:9;
+      s.getRange(start,1,n,1).setNumberFormat('@');
+      s.getRange(start,2,n,1).setNumberFormat('dd/MM/yyyy');
+      s.getRange(start,6,n,width-6).setNumberFormat('#,##0');
+      s.getRange(start,1,n,2).setHorizontalAlignment('center');
+      s.getRange(start,5,n,2).setHorizontalAlignment('center');
+      s.getRange(start,7,n,width-7).setHorizontalAlignment('right');
+      s.getRange(start,vat,n,1).setNumberFormat('0%').setHorizontalAlignment('center');
+    }
+    bngWriteV4_(s,start,rows);
+    if (kind!=='stock') s.getRange(end,1,1,width).setBackground('#dce8f3').setFontWeight('bold');
+    s.autoResizeRows(start,n);
+  }
+  if (old>end) s.getRange(end+1,1,old-end,width).clearContent().setBackground(null).setFontWeight('normal');
+}
+
+function bngBuildV4_(rows,catalog,suppliers=new Map(),includeDrafts=true) {
+  const norm=x=>String(x).normalize('NFC').toLowerCase().replace(/\s+/g,'');
+  const key=(name,unit)=>JSON.stringify([norm(name),norm(unit)]);
+  const display=new Map();
+  const invoices=[],keys=new Map(),mapping=new Map(),products=new Map(),add=[];
+  let skip=0,review=0;
+  for (const row of rows) { // B:M
+    if (!['OK','DRAFT'].includes(row[5])) { if(row[5]==='REVIEW') review++; skip++; continue; }
+    const a=JSON.parse(row[11]);
+    if(!!a.draft!==(row[5]==='DRAFT') || (a.draft && a.type!=='IMPORT'))throw Error('Trạng thái chứng từ không khớp: '+a.number);
+    const id=[a.sellerTaxCode,a.symbol.toUpperCase(),a.number.replace(/^0+(?=\d)/,'')].join('|');
+    if (id!==row[4] || a.type!==row[3] || !['IMPORT','EXPORT'].includes(a.type) ||
+        !a.items.length || a.items.length!==row[7] || a.subTotal!==row[8] || a.taxTotal!==row[9] ||
+        a.grandTotal!==row[10] || a.subTotal+a.taxTotal!==a.grandTotal ||
+        a.items.reduce((s,x)=>s+x.amount,0)!==a.subTotal) throw Error('Log không khớp JSON: '+id);
+    if (keys.has(id)) {
+      if(keys.get(id)!==row[11]) throw Error('Hai dòng OK khác dữ liệu: '+id);
+      skip++; continue;
+    }
+    keys.set(id,row[11]);
+    const [d,m,y]=a.date.split('/').map(Number);
+    const utc=Date.UTC(y,m-1,d);
+    if (!Number.isFinite(utc) || new Date(utc).getUTCMonth()!==m-1 || new Date(utc).getUTCDate()!==d)
+      throw Error('Sai ngày '+id);
+    invoices.push({a,serial:utc/86400000+25569,period:'T'+String(m).padStart(2,'0')+'/'+y});
+  }
+  if (!invoices.length) throw Error('Không có hóa đơn OK. Giữ báo cáo cũ để kiểm tra.');
+  let drafts=0;
+  invoices.sort((x,y)=>x.serial-y.serial || x.a.number.localeCompare(y.a.number));
+  function product(label,unit) {
+    const k=key(label,unit);
+    if(!products.has(k)) products.set(k,{label,unit,opening:0,inQty:0,outQty:0,refs:new Set()});
+    return products.get(k);
+  }
+  for (const [raw,unit,label,initial] of catalog) {
+    if(!raw && !unit && !label && !initial) continue;
+    if(!raw || !unit || !label || (initial!=='' && !Number.isSafeInteger(initial))) throw Error('Kiểm tra BNG_DM: '+raw);
+    const k=key(raw,unit);
+    if(mapping.has(k)) throw Error('Trùng tên và ĐVT tại BNG_DM: '+raw);
+    const cleaned=bngDisplay75_(label);
+    display.set(k,bngDisplay75_(raw));
+    mapping.set(k,cleaned);
+    if(initial) {
+      const p=product(cleaned,unit);
+      if(p.opening) throw Error('Khai tồn đầu nhiều lần: '+label);
+      p.opening=initial;
+    }
+  }
+  const aliases=new Map(bngNamesV4_().map(([raw,u,label])=>[key(raw,u),label]));
+  const buy=[],sell=[],monthly=new Map();
+  const total=['Tổng cộng',0,0,0,0,0,0,0];
+  for (const {a,serial,period} of invoices) {
+    const input=a.type==='IMPORT', dest=input?buy:sell, j=input?1:4;
+    if(a.draft) {
+      if(!includeDrafts){skip++;continue;}
+      drafts++;
+    }
+    if(!a.draft && !monthly.has(period)) monthly.set(period,[period,0,0,0,0,0,0,0]);
+    for(const r of a.draft?[]:[monthly.get(period),total]) {
+      r[j]++; r[j+1]+=a.subTotal; r[j+2]+=a.taxTotal; r[7]=r[6]-r[3];
+    }
+    const details=a.items.map(x=>{
+      if(!x.name || !x.unit || !Number.isFinite(x.quantity) || x.quantity<=0 ||
+        x.quantity*x.unitPrice-x.discount!==x.amount || !/^(KCT|\d+%)$/i.test(x.vat))
+        throw Error('Sai dòng hàng HĐ '+a.number);
+      const vat=x.vat.toUpperCase()==='KCT'?'KCT':parseInt(x.vat,10)/100;
+      return {x,vat,tax:Number.isSafeInteger(x.tax)?x.tax:vat==='KCT'?0:Math.round(x.amount*vat)};
+    });
+    const delta=a.taxTotal-details.reduce((s,x)=>s+x.tax,0);
+    if(delta) {
+      const taxable=details.filter(t=>t.vat!=='KCT' && t.vat>0).sort((a,b)=>b.tax-a.tax);
+      if(!taxable.length || Math.abs(delta)>Math.ceil(taxable.length/2) || taxable[0].tax+delta<0)
+        throw Error('Kiểm tra thuế HĐ '+a.number);
+      taxable[0].tax+=delta; // Phân bổ chênh lệch làm tròn vào dòng thuế lớn nhất.
+    }
+    for (const {x,vat,tax} of details) {
+      let label='Phí vận chuyển';
+      if(!x.isShipping) {
+        const k=key(x.name,x.unit);
+        if (!mapping.has(k)) {
+          const suggest=aliases.get(k) || bngDisplay75_(x.name);
+          add.push([bngDisplay75_(x.name),x.unit,suggest,0,aliases.has(k)?'Tên gợi ý từ mẫu':'Kiểm tra tên / SKU']);
+          mapping.set(k,suggest);
+        }
+        label=mapping.get(k);
+        const p=product(label,x.unit);
+        if(input) p.inQty+=x.quantity; else p.outQty+=x.quantity;
+        if(a.draft)p.refs=new Set(['TẠM '+a.reference,...p.refs]);
+        else p.refs.add((input?'Nhập ':'Bán ')+a.number);
+      }
+      if(a.draft && x.isShipping)continue;
+      const line=[a.draft?'TẠM '+a.reference:a.number,serial,input?(suppliers.get(a.sellerTaxCode)?.label || a.seller):(a.customer || a.buyer || ''),display.get(key(x.name,x.unit)) || bngDisplay75_(x.name),x.unit,x.quantity,x.unitPrice];
+      if(a.draft){
+        // Cột F cộng tồn tạm, không cộng các cột tiền vào tổng.
+        dest.push(line.slice(0,6).concat(['','','','','','',label]));
+        continue;
+      }
+      if(input) line.push(x.discount);
+      dest.push(line.concat([x.amount,vat,tax,x.amount+tax,label]));
+    }
+  }
+  for(const table of [buy,sell]) {
+    const last=Array(table===buy?13:12).fill('');
+    last[0]='Tổng cộng';
+    for(const col of (table===buy?[7,8,10,11]:[7,9,10])) last[col]=table.reduce((s,r)=>s+(r[col]||0),0);
+    table.push(last);
+  }
+  const stock=Array.from(products.values()).sort((a,b)=>a.label.localeCompare(b.label,'vi')).map(p=>{
+    const bal=p.opening+p.inQty-p.outQty;
+    const refs=Array.from(p.refs);
+    const note='Đầu kỳ '+p.opening+' • '+refs.slice(0,5).join(', ')+(refs.length>5?' … ('+refs.length+' số HĐ)':'');
+    return [p.label,p.unit,p.inQty,p.outQty,bal,bal<0?'Tồn âm':bal?'Còn hàng':'Hết hàng',note,'Hàng hóa'];
+  });
+  return {buy,sell,stock,months:[...monthly.values(),total],add,skip,review,drafts};
+}
+function bngNamesV4_() {
+  return [
+    ["Kit lắp ráp dự án sá ng tạo STEM Starte r Kit", "Bộ", "STEM Starter Kit"],
+    ["Sách Dự án STEM Zero to Hero", "Cuốn", "Sách Dự án STEM Zero to Hero"],
+    ["ORC Control Hub", "Cái", "ORC Control Hub"],
+    ["Động cơ DC giảm t ốc 6V có encoder, đ ầu 6P 2.0mm cho O RC K2", "Cái", "Động cơ DC giảm tốc 6V ORC K2"],
+    ["Bộ thanh lắp ráp bổ sung ORC K2", "Bộ", "Bộ thanh lắp ráp bổ sung ORC K2"],
+    ["Pin sạc 2s ORC K2", "Bộ", "Pin sạc 2s ORC K2"],
+    ["Yolo:Bit V5 - Máy T ính Lập Trình Stem", "Bộ", "Yolo:Bit V5"],
+    ["Module gia tốc MP U6050 (Kèm dây và hộp)", "Cái", "Module gia tốc MPU6050"],
+    ["Module màn hình Ol ed 0.96″ (kèm dây tí n hiệu 20cm)", "Bộ", "Module màn hình OLED 0.96″"],
+    ["Module điều khiển đ ộng cơ V1 (Kèm dây tín hiệu 20cm)", "Cái", "Module điều khiển động cơ V1"],
+    ["Yolo UNO - Mạch aduino Lập trình IoT và AI ( Kèm cáp Tybe C và vỏ)", "Bộ", "Yolo UNO"],
+    ["Động cơ Servo MG996R 180 độ", "Cái", "Động cơ Servo MG996R 180 độ"],
+    ["Động cơ Smart Power Servo", "Cái", "Động cơ Smart Power Servo"]
+  ];
+}
+
+// Chỉ sửa khoảng trắng theo tên đã đối chiếu. Không phỏng đoán SKU.
+// Tên mới có thể chỉnh khoảng trắng tại BNG_DM cột A. Cột C dành cho tên chuẩn.
+function bngDisplay75_(value) {
+  if(typeof value!=='string')return value;
+  const norm=x=>x.normalize('NFC').replace(/\s+/g,'').toLowerCase();
+  if(!bngDisplay75_.map){
+    const approved=[
+  "Yolo UNO - Mạch aduino Lập trình IoT và AI (Kèm cáp Tybe C và vỏ)",
+  "Động cơ Servo MG996R 180 độ",
+  "Động cơ Smart Power Servo",
+  "Bộ Kit Robot ORC K1 Junior cấp Tiểu học, kèm phụ kiện thi đấu 2026-2027 (bao gồm control hub, cơ cấu bắn bóng, cơ cấu khung đở, sân thi đấu..)",
+  "Bộ Kit Robot ORC K2 Explorer cấp THCS/THPT, kèm phụ kiện thi đấu 2026-2027 (bao gồm control hub, cơ cấu cuộn bóng, cơ cấu bắn bóng, cơ cấu nâng hạ..)",
+  "Kít sân thực hành và thi đấu ORC Junior 2026-2027",
+  "Module Relay 4 Kênh 12C - Kèm dây tín hiệu",
+  "Module 4 led RGB (kèm dây và hộp)",
+  "Mạch UNO - Mạch Arduino lập trình IoT và AI (kèm vỏ)",
+  "Máy bơm nước 12V-1.5L/phút",
+  "Thiết bị stem",
+  "Camera AI Vision",
+  "Module điều khiển động cơ",
+  "Module servo 8 kênh I2C",
+  "Servo 12G",
+  "Mạch nhận tín hiệu Gamepad",
+  "Sa bàn \"Xây dựng thành phố xanh\" - Không kèm phụ kiện",
+  "Bộ kit học lập trình Arduino Advance Kit",
+  "Yolo UNO – Mạch Arduino lập trình IoT và AI (Kèm Cáp Type C và vỏ)",
+  "Cảm biến màu sắc/ánh sáng VEML6040 (kèm dây và hộp)",
+  "Module dò đường 4 mắt V2 (kèm dây tín hiệu 20cm)",
+  "Kit lắp ráp dự án sáng tạo STEM Starter Kit",
+  "Robot phát triển tư duy Rio kèm bản đồ 15cm",
+  "Hộp 1 pin cho Yolo:Bit – Có kèm pin",
+  "Kit ESP32 Camera AI Version 2",
+  "Module đóng ngắt 2 kênh (kèm dây và hộp)",
+  "Grove shield – mạch mở rộng cho Yolo:Bit",
+  "Module mắt đọc hồng ngoại IR (kèm dây và hộp)",
+  "Module nhiệt độ độ ẩm DHT20 (kèm dây và hộp)",
+  "Module ánh sáng V2 (kèm dây và hộp)",
+  "Mô hình STEM nhà kính công nghệ cao (Smart Green House Kit)",
+  "Module LCD 1602 I2C (kèm dây tín hiệu)",
+  "Module PIR (kèm dây và hộp)",
+  "Module góc xoay (kèm dây và hộp)",
+  "Yolo:Bit V5 - Máy Tính Lập Trình Stem",
+  "Module gia tốc MPU6050 (Kèm dây và hộp)",
+  "Module màn hình OLED 0.96″ (kèm dây tín hiệu 20cm)",
+  "Module điều khiển động cơ V1 (Kèm dây tín hiệu 20cm)",
+  "Module Mạch Mở Rộng Motion Kit - kèm hộp và dây",
+  "Sách Dự án STEM Zero to Hero",
+  "ORC Control Hub",
+  "Động cơ DC giảm tốc 6V có encoder, đầu 6P 2.0mm cho ORC K2",
+  "Bộ thanh lắp ráp bổ sung ORC K2",
+  "Pin sạc 2s ORC K2",
+  "Gói khối vật cho sân thi đấu ORC Junior 2026"
+];
+    bngDisplay75_.map=new Map(approved.map(name=>[norm(name),name]));
+  }
+  const match=bngDisplay75_.map.get(norm(value));
+  if(!match)return value;
+  // Giữ nguyên cách viết hoa thủ công khi chỉ khác chữ hoa/thường.
+  return match.toLowerCase()===value.toLowerCase()?value:match;
+}

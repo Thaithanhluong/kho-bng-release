@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="vi"><head><base target="_top"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f9;color:#18344a;font:13px/1.45 Arial,sans-serif}
+header{background:#102e44;color:white;padding:18px 16px 23px;display:flex;align-items:center;gap:11px}
+svg{width:34px;height:34px;color:#65e2bb}h1{font-size:17px;margin:0}small{color:#586d80;font-size:12px}
+header small{color:#bbcede;font-size:10px;letter-spacing:1.6px;font-weight:bold}
+main{margin:-10px 11px 14px}section{padding:13px;background:white;border-radius:13px;border:1px solid #dfe7ed;margin-bottom:10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:7px}
+h2{font-size:14px;margin:0}button,select{font:600 13px Arial;color:#173a53;cursor:pointer;background:white;border:1px solid #ccd9e2;border-radius:8px;min-height:36px;padding:7px 9px}
+button:hover{background:#eef5f8}button:disabled,select:disabled{opacity:.48;cursor:default}
+button:focus-visible,select:focus-visible{outline:3px solid #65b8fa}
+.primary{background:#00785f;color:white;border-color:#00785f}.primary:hover{background:#005f4c}
+.full{width:100%;margin-top:8px}.red{color:#b33132;border-color:#efcaca}
+#state,#badge{border-radius:7px;padding:4px 7px;font-weight:bold;color:#50647c;background:#eef2f6;font-size:11px}
+#state.on,#badge.on{background:#dbf7ee;color:#00684d}
+#msg{margin:8px 0 3px;overflow-wrap:anywhere}#err{overflow-wrap:anywhere;color:#9e2121;background:#fff2ec;border-radius:7px;padding:8px;margin:6px 0}#err:empty{display:none}
+#run{flex:1}#run,#stop{min-height:40px}.space{margin-top:10px}select{flex:1;min-width:0}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:10px}
+.stat{background:#f2f6fa;padding:7px;border-radius:6px;text-align:center;color:#49647b;font-size:11px}
+.stat b{display:block;font-size:17px;color:#16354e}.warn b{color:#b24924}
+#when{display:block;margin-top:6px}footer{color:#64788a;text-align:center;font-size:11px}
+[hidden]{display:none!important}
+nav{margin:0 0 10px}nav button{flex:1;padding:6px 2px;font-size:12px;white-space:nowrap}
+label{display:block;font-weight:bold;margin-top:12px}input{width:100%;padding:10px 8px;border-radius:7px;border:1px solid #9aaebb;font:13px Arial;color:#14324a;margin-top:5px}
+input:focus{outline:2px solid #00876c}details{padding:11px 0;border-bottom:1px solid #dce5ed;line-height:1.55}
+summary{font-weight:bold;cursor:pointer;color:#005e50}details[open] summary{margin-bottom:7px}ol{padding-left:18px}li{margin-bottom:6px}
+#result{white-space:pre-line;overflow-wrap:anywhere;background:#eef7f5;margin-top:10px;border-radius:7px;padding:9px}
+#result:empty{display:none}#intro{background:#fff7db;color:#684710}#back{margin:0 0 12px}
+:is(#aiPage,#homeReview) article{border-top:1px solid #dfe7ed;margin:12px 0;padding:12px 0;display:grid;gap:7px;overflow-wrap:anywhere}
+:is(#aiPage,#homeReview) article strong,#aiPage a{color:#00684d}
+.aiCheck{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+.aiCheck input{width:auto;margin:0}
+#homeStatus,#homeList,#aiStatus,#aiList{margin:9px 0;overflow-wrap:anywhere}
+.skuAuto{display:flex;align-items:flex-start;gap:9px;cursor:pointer;margin:13px 0 6px;font-weight:600;line-height:1.45}
+.skuAuto input{flex:none;width:16px;height:16px;margin:2px 0 0;accent-color:#00785f;cursor:pointer}
+.skuAuto input:disabled+span{color:#828e99}
+.skuAuto:has(input:disabled),.skuAuto input:disabled{cursor:not-allowed}
+#skuHint,#approvalHint{display:block;margin-left:25px;overflow-wrap:anywhere}
+</style></head>
+<body>
+<header><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M18 2 33 10v16l-15 8L3 26V10zM3 10l15 8 15-8M18 18v16M11 6l15 8v7"/></svg>
+<div><small>KHO BNG</small><h1>Đồng bộ hóa đơn</h1></div></header>
+<main><nav class="row"><button id="setup">Cài đặt tự động</button><button id="help">Hướng dẫn cài đặt</button></nav>
+<div id="home">
+<section id="intro" hidden><strong>Chờ xác nhận thư mục</strong><br>Chọn Cài đặt tự động để kết nối hai thư mục trước khi quét.</section>
+
+<section><div class="row"><h2>Điều khiển</h2><span id="state">Đang tải</span></div>
+<div id="msg" role="status">Đang kết nối Google Sheets…</div><div id="err" role="alert"></div>
+<div class="row space"><button id="run" class="primary" disabled>▶ Chạy ngay</button><button id="stop" class="red" disabled>Dừng lượt này</button></div>
+<div id="reportPending" hidden role="alert" style="color:#9e4208;margin-top:8px">Báo cáo chưa đồng bộ. Bấm Làm mới báo cáo hoặc chờ lượt chạy tiếp theo.</div>
+<button id="refresh" class="full" disabled>↻ Làm mới báo cáo</button>
+</section>
+<section><div class="row"><h2>Lịch tự động</h2><span id="badge">…</span></div>
+<div class="row space"><select id="minutes" aria-label="Chu kỳ quét">
+<option value="1">Mỗi 1 phút</option><option value="5" selected>Mỗi 5 phút</option><option value="10">Mỗi 10 phút</option><option value="15">Mỗi 15 phút</option><option value="30">Mỗi 30 phút</option><option value="60">Mỗi 1 giờ</option></select>
+<button class="primary" id="apply" disabled>Bật lịch</button></div>
+<button id="off" class="full red" disabled>Tắt lịch</button>
+<div style="margin-top:7px"><small id="hint">Lịch của tài khoản hiện tại.</small></div></section>
+<section><button id="openAI" class="full">Đối chiếu SKU · Gemini</button>
+<label class="skuAuto"><input type="checkbox" id="skuAuto" disabled aria-describedby="skuHint"><span>Sử dụng Gemini tạo tên chuẩn/SKU mỗi khi phát hiện hóa đơn mới</span></label>
+<small id="skuHint" role="status">Đang kiểm tra cấu hình…</small>
+<label class="skuAuto"><input type="checkbox" id="skuApprove" disabled aria-describedby="approvalHint"><span>Cho phép Gemini tự động sửa Tên chuẩn/SKU</span></label>
+<small id="approvalHint">Tắt • Bạn duyệt trước khi đổi cột C.</small></section>
+<section id="homeReview">
+<div class="row"><h2 id="homeCount">Duyệt SKU</h2><button id="homeReload">Tải lại</button></div>
+<div id="homeStatus" role="status"></div><div id="homeList"></div></section>
+<section><h2>Lượt gần nhất</h2><small id="when">Chưa có lượt chạy.</small><div id="grid"></div></section>
+<section id="upCard">
+<h2>Cập nhật phần mềm</h2>
+<a href="https://github.com/Thaithanhluong/kho-bng-release" target="_blank" rel="noopener noreferrer">kho-bng-release · main ↗</a>
+<p id="upVersion">Đang đọc phiên bản…</p>
+<small id="upNote" role="status" style="overflow-wrap:anywhere"></small>
+<label class="skuAuto"><input type="checkbox" id="upAuto" disabled><span>Tự động cập nhật phần mềm</span></label>
+<select class="full" id="upHours" aria-label="Chu kỳ cập nhật">
+<option value="1">Mỗi giờ</option><option value="6" selected>Mỗi 6 giờ</option><option value="12">Mỗi 12 giờ</option><option value="24">Mỗi ngày</option></select>
+<button class="full" id="upCheck">Kiểm tra cập nhật</button>
+<button class="full primary" id="upNow">Cập nhật ngay</button>
+<button class="full" id="upBack" disabled>Khôi phục bản trước</button>
+<details><summary>Hướng dẫn cấp quyền</summary><small>Bật Google Apps Script API trong <a href="https://script.google.com/home/usersettings" target="_blank" rel="noopener noreferrer">cài đặt tài khoản</a> và <a href="https://console.cloud.google.com/apis/library/script.googleapis.com" target="_blank" rel="noopener noreferrer">dự án Google Cloud liên kết</a>. Mỗi Sheet chỉ nên có một người bật lịch. Code được sao lưu vào Drive của tài khoản cập nhật. Lịch này độc lập với quét hóa đơn.</small></details>
+</section>
+<section><h2>Đặt lại kho</h2>
+<small>Hãy tạo bản sao và mở đúng bản sao trước khi xóa. PDF trên Drive vẫn được giữ.</small>
+<button class="full red" id="erase" disabled>Xóa tất cả dữ liệu…</button>
+<div id="eraseNote" role="status" style="overflow-wrap:anywhere"></div></section>
+</div>
+<div id="aiPage" hidden>
+<section>
+<h2>Đối chiếu tên linh kiện</h2>
+<p>Quét quy tắc để tìm lỗi chính tả phổ biến ngay trên bảng. Gemini hỗ trợ các tên còn khó phân biệt.</p>
+<button class="full primary" id="localScan">Quét bằng quy tắc</button>
+<button class="full" id="gemScan" disabled>Quét thêm bằng Gemini</button>
+<label class="aiCheck"><input type="checkbox" id="again"> Xét lại dòng chưa khớp, lỗi hoặc thiếu dữ liệu</label>
+<small>Quét Gemini tối đa 100 tên mỗi lượt, có thể phát sinh phí. <span id="scanMode">Duyệt thủ công.</span></small>
+</section>
+<section>
+<details id="gemConfig"><summary>Cài đặt Gemini</summary>
+<p>Chỉ gửi tên hàng, ĐVT, SKU ứng viên và số dòng. Không gửi PDF, giá hay tồn kho. Chỉ dùng trong dự án có người chỉnh sửa đáng tin cậy.</p>
+<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Tạo khóa ở Google AI Studio ↗</a>
+<label for="gemKey">API key của tài khoản</label>
+<input type="password" autocomplete="off" spellcheck="false" id="gemKey" placeholder="Dán khóa rồi bấm Lưu">
+<label for="gemModel">Model</label>
+<input id="gemModel" list="gemModels" autocomplete="off" spellcheck="false">
+<datalist id="gemModels"><option value="gemini-3.1-flash-lite"><option value="gemini-3.5-flash-lite"><option value="gemini-3.8-flash"></datalist>
+<label class="aiCheck"><input id="gemAuto" type="checkbox"> Tự đề xuất sau khi quét hóa đơn</label>
+<small>Mỗi lượt tối đa 20 tên gửi Gemini. Dùng khóa của tài khoản chạy lịch. Giữ trống ô khóa khi chỉ đổi model.</small>
+<button id="gemSave" class="primary full">Lưu cài đặt</button>
+<div class="row"><button class="full" id="gemTest">Thử kết nối</button><button class="full red" id="gemRemove">Xóa khóa</button></div>
+</details>
+</section>
+<section>
+<div class="row"><h2 id="aiCount">Chờ duyệt</h2><button id="aiReload">Tải lại</button></div>
+<div id="aiStatus" role="status"></div>
+<div id="aiList"></div>
+<small>Kiểm tra model, phụ kiện và thông số trước khi gộp. Điểm AI chỉ để tham khảo. Dòng đã duyệt hoặc giữ riêng sẽ được bỏ qua.</small>
+</section>
+</div>
+<div id="settings" hidden>
+<section>
+<h2>Kết nối Google Drive</h2>
+<p>Dán ID hoặc đường dẫn thư mục. Cấu hình áp dụng cho cả bảng tính.</p>
+<label for="inId">01 · Hóa đơn vào</label>
+<input id="inId" autocomplete="off" spellcheck="false" placeholder="Link hoặc ID thư mục nhập">
+<label for="outId">02 · Hóa đơn ra</label>
+<input id="outId" autocomplete="off" spellcheck="false" placeholder="Link hoặc ID thư mục bán">
+<button class="full" id="check" disabled>Kiểm tra hai thư mục</button>
+<div id="result" role="status"></div>
+<div id="saveArea" hidden>
+<p>Kiểm tra đúng chiều vào và ra. Khi đổi nguồn, lịch sử và tồn đầu vẫn được giữ. Lịch có sẵn của bạn sẽ dùng cấu hình đã xác nhận.</p>
+<button class="full primary" id="save">Xác nhận và lưu</button>
+</div>
+<div id="ready" hidden><button id="backRun" class="full primary">Về điều khiển và chọn lịch</button></div>
+</section>
+</div>
+<div id="guide" hidden>
+<section><h2>Hướng dẫn cài đặt</h2>
+<details><summary>Thiếu hóa đơn vào</summary>Kiểm tra cột O của BNG_LOG và trạng thái Theo dõi ở BNG_NCC. Nếu cần, chọn Kho BNG → Khôi phục OHSTEAM và ADT rồi Chạy ngay. Làm mới báo cáo chỉ đọc nhật ký.</details>
+<details><summary>Hóa đơn chưa cấp số</summary>Kho BNG → Tùy chọn nhập tạm cho phép tính số lượng DRAFT. Bản sao khác ID tính riêng. Khi có bản chính, chuyển dòng tạm tương ứng sang EXCLUDED ở cột G của BNG_LOG rồi làm mới báo cáo.</details>
+<details open><summary>Đổi máy, giữ tài khoản</summary>Mở đúng Google Sheets bằng trình duyệt máy tính. Chọn Kho BNG → Bảng điều khiển. Giữ nguyên cấu hình và lịch nếu chúng đang hoạt động. Bạn có thể đóng trình duyệt sau khi bật lịch.</details>
+<details><summary>Đổi thư mục hoặc Drive</summary>
+<ol><li>Tắt lịch, đợi lượt quét hiện tại hoàn tất.</li><li>Mở riêng từng thư mục trên Drive rồi sao chép URL có <code>/folders/</code>. ID là đoạn sau <code>/folders/</code> đến trước dấu hỏi.</li><li>Chọn Cài đặt tự động, dán link vào đúng ô. Mỗi thư mục phải khác nhau. Scanner đọc PDF trực tiếp ở cấp này.</li><li>Kiểm tra tên, xác nhận và lưu. Chạy ngay, xem BNG_LOG rồi bật lịch.</li></ol>
+Việc đổi nguồn giữ lại hóa đơn cũ. Chỉ dùng chung bảng cho cùng một kho. Với bộ nhớ dùng chung của tổ chức, cần kiểm tra quyền và khả năng đọc bằng DriveApp.</details>
+<details><summary>Đổi tài khoản quản lý</summary>
+Tắt lịch bằng tài khoản cũ trước. Chia sẻ quyền sửa Sheets và quyền đọc các thư mục cùng PDF cho tài khoản mới. Đăng nhập tài khoản mới, mở panel, cấp quyền Google, kiểm tra và xác nhận lại hai thư mục. Chạy thử rồi bật một lịch duy nhất. Mỗi tài khoản chỉ thấy lịch của mình.</details>
+<details><summary>Chuyển sang bảng tính khác</summary>
+Chọn Tệp → Tạo bản sao trong Google Sheets BNG đã cài Kho BNG để mang theo mã và cấu trúc. Bản sao có cả dữ liệu cũ. Kiểm tra quyền chia sẻ trước khi chuyển. Trên bảng trống đã cài đủ mã, chọn Kho BNG → Khởi tạo các sheet còn thiếu. Mở Tiện ích mở rộng → Apps Script → Dịch vụ, thêm Drive API v3 nếu thiếu. Tải lại bảng, xác nhận thư mục và chọn lịch. File Excel riêng lẻ không chứa Apps Script.</details>
+<details><summary>Không thấy PDF hoặc menu</summary>
+Kiểm tra đúng tài khoản, quyền đọc trực tiếp, thư mục không ở thùng rác và file là PDF thật. Nếu thiếu menu, lưu code, tải lại Google Sheets và kiểm tra hàm onOpen. Xem lỗi ở Apps Script → Lần thực thi.</details>
+<button class="full primary" id="goSetup">Mở cài đặt tự động</button>
+</section></div>
+<button id="back" class="full" hidden>← Về bảng điều khiển</button>
+<footer>Kho BNG • · <span id="stamp">Đang kết nối</span></footer></main>
+<script>
+const $=id=>document.getElementById(id);
+let busy=false,changing=false,waiting=false,stopping=false,lastId='',dirty=false,serial=0,shown=0;
+function call(fn,...args){
+ return new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[fn](...args));
+}
+let erasing=false;
+$('erase').onclick=async()=>{
+ if(erasing||busy||waiting||changing)return;
+ erasing=true;$('erase').disabled=true;
+ $('eraseNote').textContent='Xác nhận trong hộp thoại Google Sheets.';
+ try{
+   const ok=await call('bngResetDialog');
+   if(ok){
+     epoch7++;reset7();rev7='';dirty=false;
+     $('inId').value=$('outId').value='';
+     $('err').textContent='';$('minutes').value='5';
+     page7('home');
+   }
+   $('eraseNote').textContent=ok?'Đã xóa dữ liệu kho và ngắt thư mục cũ.':'Đã hủy, dữ liệu được giữ nguyên.';
+ }catch(e){$('eraseNote').textContent=e.message||String(e)}
+ finally{erasing=false;await poll()}
+};
+let skuSaving=false,skuEnabled=false,approveEnabled=false;
+function showSkuToggle(config){
+ if(!config||skuSaving)return;
+ aiKeySaved=!!config.hasKey;
+ skuEnabled=aiKeySaved&&!!config.auto;
+ approveEnabled=aiKeySaved&&!!config.approve;
+ $('skuApprove').checked=approveEnabled;
+ $('skuApprove').disabled=!aiKeySaved||aiBusy||busy||erasing;
+ $('approvalHint').textContent=approveEnabled?'Bật • Kết quả khớp mới sẽ đổi cột C và cập nhật tồn kho.':'Tắt • Bạn duyệt trước khi đổi cột C.';
+ $('scanMode').textContent=approveEnabled?'Đang tự duyệt kết quả Gemini. Cột C sẽ được cập nhật.':'Duyệt thủ công.';
+ $('skuAuto').checked=skuEnabled;
+ $('skuAuto').disabled=!aiKeySaved||aiBusy||busy||erasing;
+ $('skuHint').textContent=!aiKeySaved?'Mở Đối chiếu SKU · Gemini để lưu API key.':
+   skuEnabled?'Đang tự đối chiếu sau khi quét hóa đơn.':'Đã tắt. Bật để tự đề xuất SKU cho tài khoản này.';
+}
+$('skuAuto').onchange=()=>saveSkuToggle(false);
+$('skuApprove').onchange=()=>saveSkuToggle(true);
+async function saveSkuToggle(approval){
+ const box=$(approval?'skuApprove':'skuAuto');
+ const hint=$(approval?'approvalHint':'skuHint');
+ if(skuSaving||!aiKeySaved||aiBusy||busy||erasing){box.checked=approval?approveEnabled:skuEnabled;return}
+ const enabled=box.checked;
+ skuSaving=true;$('skuApprove').disabled=true;$('skuAuto').disabled=true;$('openAI').disabled=true;
+ hint.textContent='Đang lưu…';
+ let result,error;
+ try{result=await call('bngSetAutoSku',enabled,approval)}
+ catch(e){error=e.message||String(e)}
+ finally{
+   shown=++serial;
+   skuSaving=false;$('openAI').disabled=false;
+   showSkuToggle(result||{hasKey:aiKeySaved,auto:skuEnabled,approve:approveEnabled});
+   if(error)hint.textContent=error;
+ }
+};
+function render(s){
+ const j=s.job||{},l=s.last;
+ busy=!!j.busy;lastId=j.id||'';
+ showSkuToggle(s.gemini);
+ $('reportPending').hidden=busy||!s.reportPending;
+ $('state').textContent=busy?(s.stopping?'Sẽ dừng':'Đang chạy'):j.error?'Có lỗi':'Sẵn sàng';
+ $('state').className=busy?'on':'';
+ $('msg').textContent=s.stopping?'Đang chờ bước hiện tại hoàn tất.':j.text||'Quét cả hóa đơn vào và ra.';
+ $('run').disabled=$('refresh').disabled=busy||waiting;
+ $('stop').disabled=!busy||s.stopping||stopping||j.text==='Đang ghi báo cáo…';
+ $('badge').textContent=!s.count?'Đã tắt':s.count>1?s.count+' lịch':s.minutes?'Bật · '+s.minutes+' phút':'Đang bật';
+ $('badge').className=s.count?'on':'';
+ if(!dirty && s.minutes)$('minutes').value=String(s.minutes);
+ $('apply').textContent=s.count?'Lưu lịch':'Bật lịch';
+ $('off').disabled=!s.count||changing;
+ $('apply').disabled=$('minutes').disabled=changing;
+ $('hint').textContent=s.count>1?'Có lịch trùng. Lưu lại để gộp.':s.count&&!s.minutes?'Lịch cũ chưa rõ chu kỳ. Chọn và lưu lại.':s.count?'Tắt lịch vẫn giữ lượt đang chạy.':'Chỉ quản lý lịch của tài khoản này.';
+ $('intro').hidden=!!s.approved;
+ if(!s.approved){$('run').disabled=$('apply').disabled=true;if(s.count)$('badge').textContent='Tạm ngưng'}
+ $('erase').disabled=erasing||busy||waiting||changing;
+ if(!l)$('when').textContent='Chưa có lượt chạy.';
+ $('grid').replaceChildren();
+ if(l){
+   $('when').textContent=l.mode+' · '+new Date(l.end).toLocaleString('vi-VN')+' · '+Math.round((l.end-l.start)/1000)+' giây';
+   if(l.stats)l.stats.forEach((v,i)=>{
+    const d=document.createElement('div'),b=document.createElement('b');
+    d.className='stat'+(i>=4&&v?' warn':'');b.textContent=v;
+    d.append(b,['Nhập mới','Xuất mới','Bỏ qua','Trùng','Chờ duyệt','Lỗi'][i]);$('grid').append(d);
+   });
+ }
+ $('stamp').textContent='Cập nhật '+new Date().toLocaleTimeString('vi-VN');
+}
+function fail(e){$('err').textContent=e.message||String(e)}
+async function poll(){
+ const n=++serial;
+ try {const s=await call('bngView');if(n>shown){
+   shown=n;render(s);
+   if(!busy&&!aiBusy&&!$('home').hidden){
+     try{
+       const review=await call('bngAiState');
+       if(n===shown&&!aiBusy)drawReview(review,true);
+     }catch(e){if(n===shown)$('homeStatus').textContent=e.message||String(e)}
+   }
+ }}catch(e){fail(e)}
+}
+async function act(fn,...args){
+ $('err').textContent='';
+ if(fn==='bngSchedule'){changing=true;$('apply').disabled=$('off').disabled=$('minutes').disabled=true}
+ else if(fn==='bngStop'){stopping=true;$('stop').disabled=true}
+ else{waiting=true;$('run').disabled=$('refresh').disabled=true;$('msg').textContent='Đang bắt đầu…';setTimeout(poll,800)}
+ try{await call(fn,...args);if(fn==='bngSchedule')dirty=false}
+ catch(e){fail(e)}
+ finally{
+  if(fn==='bngSchedule')changing=false;else if(fn==='bngStop')stopping=false;else waiting=false;
+  await poll();
+ }
+}
+$('minutes').onchange=()=>dirty=true;
+$('run').onclick=()=>act('runBNGAuto');
+$('refresh').onclick=()=>act('bngRefresh');
+$('stop').onclick=()=>act('bngStop',lastId);
+$('apply').onclick=()=>act('bngSchedule',Number($('minutes').value));
+$('off').onclick=()=>act('bngSchedule',0);
+let rev7='', checked7=null, epoch7=0;
+function page7(id){
+ ['home','settings','guide','aiPage'].forEach(x=>$(x).hidden=x!==id);
+ $('back').hidden=id==='home';
+ $('setup').className=id==='settings'?'primary':'';
+ $('help').className=id==='guide'?'primary':'';
+ window.scrollTo(0,0);
+}
+function info7(text,error=false){
+ $('result').textContent=text;
+ $('result').style.color=error?'#a32a21':'#125646';
+}
+function formBusy7(v){
+ for(const x of ['inId','outId','check','save'])$(x).disabled=v;
+}
+function reset7(){
+ checked7=null;
+ $('saveArea').hidden=$('ready').hidden=true;
+ info7('');
+}
+async function open7(){
+ const seq=++epoch7;
+ page7('settings');reset7();formBusy7(true);
+ $('inId').value=$('outId').value='';
+ info7('Đang đọc cấu hình…');
+ try{
+  const c=await call('bngGetFolders');
+  if(seq!==epoch7)return;
+  rev7=c.rev;$('inId').value=c.input;$('outId').value=c.output;
+  info7(c.rev?'Đã tải hai ID đang dùng.':'Chưa có cấu hình thư mục.');
+  formBusy7(false);
+ }catch(e){if(seq===epoch7)info7(e.message||String(e),true)}
+}
+$('inId').oninput=$('outId').oninput=reset7;
+$('setup').onclick=$('goSetup').onclick=open7;
+$('help').onclick=()=>page7('guide');
+$('back').onclick=$('backRun').onclick=()=>{page7('home');poll()};
+$('check').onclick=async()=>{
+ const seq=epoch7;
+ reset7();formBusy7(true);info7('Đang kiểm tra quyền đọc…');
+ try{
+  const c=await call('bngCheckFolders',$('inId').value,$('outId').value);
+  if(seq!==epoch7)return;
+  checked7=c;
+  const name=f=>f.name+(f.pdf?' · Có PDF':' · Chưa thấy PDF');
+  info7('Vào → '+name(c.a)+'\nRa → '+name(c.b));
+  $('saveArea').hidden=false;
+ }catch(e){if(seq===epoch7)info7(e.message||String(e),true)}
+ finally{if(seq===epoch7)formBusy7(false)}
+};
+$('save').onclick=async()=>{
+ if(!checked7)return;
+ const seq=epoch7;
+ formBusy7(true);info7('Đang lưu cấu hình…');
+ try{
+  const c=await call('bngSaveFolders',checked7.input,checked7.output,rev7);
+  if(seq!==epoch7)return;
+  rev7=c.rev;reset7();$('ready').hidden=false;
+  info7('Đã kết nối hai thư mục. Dữ liệu kho được giữ nguyên.');
+  await poll();
+ }catch(e){if(seq===epoch7)info7(e.message||String(e),true)}
+ finally{if(seq===epoch7)formBusy7(false)}
+};
+
+let aiBusy=false,aiKeySaved=false;
+function aiDisable(b){
+ aiBusy=b;
+ $('homeReview').querySelectorAll('button').forEach(el=>el.disabled=b);
+ $('skuApprove').disabled=$('skuAuto').disabled=b||!aiKeySaved||skuSaving||busy||erasing;
+ $('aiPage').querySelectorAll('button,input').forEach(el=>el.disabled=b);
+ for(const id of ['gemTest','gemRemove','gemScan','gemAuto'])$(id).disabled=b||!aiKeySaved;
+}
+function aiDraw(s,config){
+ shown=++serial;
+ showSkuToggle(s);
+ if(config){
+   $('gemModel').value=s.model;
+   $('gemAuto').checked=skuEnabled;
+   $('gemKey').value='';
+   $('gemKey').placeholder=s.hasKey?'Đã lưu • bỏ trống để giữ khóa':'Dán khóa rồi bấm Lưu';
+   $('gemConfig').open=!s.hasKey;
+ }
+ drawReview(s,false);
+ drawReview(s,true);
+}
+function drawReview(s,home){
+ $(home?'homeCount':'aiCount').textContent='Chờ duyệt ('+s.count+')';
+ const list=$(home?'homeList':'aiList');
+ list.replaceChildren();
+ if(!s.count)list.textContent=s.ready?'Chưa có đề xuất cần duyệt.':'Lần quét đầu sẽ tạo các cột F–I tại BNG_DM.';
+ if(s.count>25)list.textContent='Đang hiển thị 25 dòng đầu tiên.';
+ if(s.issueCount){
+   const note=document.createElement('small');
+   note.textContent=s.issueCount+' dòng lỗi hoặc thiếu dữ liệu. Xem BNG_DM cột H–I.';
+   list.append(note);
+ }
+ for(const item of s.pending){
+   const box=document.createElement('article');
+   const add=(tag,t)=>{const el=document.createElement(tag);el.textContent=t;box.append(el);return el};
+   add('small','Dòng '+item.id+' · '+item.unit+(item.score?' · AI '+item.score:''));
+   add('div',item.name);
+   add('strong','→ '+item.target);
+   add('small',item.reason);
+   const actions=add('div','');actions.className='row';
+   for(const yes of [true,false]){
+     const btn=document.createElement('button');
+     btn.textContent=yes?'Duyệt gộp':'Giữ riêng';
+     if(yes)btn.className='primary';
+     btn.onclick=()=>aiTask(()=>call('bngAiDecide',item.id,item.token,yes));
+     actions.append(btn);
+   }
+   list.append(box);
+ }
+}
+async function aiTask(fn,config=false){
+ if(aiBusy)return;
+ aiDisable(true);
+ const status=$('aiPage').hidden?$('homeStatus'):$('aiStatus');
+ status.textContent='Đang xử lý…';status.style.color='#125646';
+ try{
+   const message=fn?await fn():'';
+   const s=await call('bngAiState');
+   aiDraw(s,config);
+   status.textContent=message;
+ }catch(e){status.style.color='#9e2121';status.textContent=e.message||String(e)}
+ finally{aiDisable(false);if(!$('home').hidden)await poll()}
+}
+$('openAI').onclick=()=>{page7('aiPage');aiTask(null,true)};
+$('homeReload').onclick=()=>aiTask(null);
+$('aiReload').onclick=()=>aiTask(null,true);
+$('localScan').onclick=()=>aiTask(()=>call('bngAiScan',false,$('again').checked));
+$('gemScan').onclick=()=>aiTask(()=>call('bngAiScan',true,$('again').checked));
+$('gemSave').onclick=()=>aiTask(()=>{
+ const key=$('gemKey').value.trim();$('gemKey').value='';
+ return call('bngGemSave',key,$('gemModel').value.trim(),$('gemAuto').checked,false)
+},true);
+$('gemRemove').onclick=()=>aiTask(()=>call('bngGemSave','','',false,true),true);
+$('gemTest').onclick=()=>aiTask(()=>call('bngGemTest'));
+
+let updating=false,upState={};
+function drawUpdate(s){
+ upState=s;
+ $('upVersion').textContent='Hiện tại · '+(s.commit?s.commit.slice(0,10):'Cài thủ công');
+ $('upAuto').checked=!!s.hours&&!s.paused;
+ if(s.hours)$('upHours').value=String(s.hours);
+ $('upNote').textContent=(s.paused?'Đã tạm dừng tự cập nhật. ':'')+
+  (s.latest?(s.latest===s.commit?'Đang dùng bản mới nhất.':'Có bản '+s.latest.slice(0,10)):s.note||'Kiểm tra trước khi bật lịch.');
+}
+async function updateTask(fn,...args){
+ if(updating)return;
+ updating=true;
+ const controls=['upNow','upBack','upCheck','upAuto','upHours'];
+ controls.forEach(k=>$(k).disabled=true);
+ $('upNote').textContent='Đang xử lý…';
+ try{drawUpdate(await call(fn,...args))}
+ catch(e){drawUpdate(upState);$('upNote').textContent=e.message||String(e)}
+ finally{
+  controls.forEach(k=>$(k).disabled=false);
+  $('upBack').disabled=!upState.backup;
+  updating=false;
+ }
+}
+$('upAuto').onchange=()=>updateTask('bngUpdateSchedule',$('upAuto').checked?Number($('upHours').value):0);
+$('upHours').onchange=()=>{if($('upAuto').checked)$('upAuto').onchange()};
+$('upCheck').onclick=()=>updateTask('bngUpdateCheck');
+$('upNow').onclick=()=>{if(confirm('Sao lưu và thay mã nguồn Kho BNG bằng bản phát hành mới nhất? Các chỉnh sửa trong file cùng tên sẽ bị ghi đè.'))updateTask('bngInstallNow')};
+$('upBack').onclick=()=>{if(confirm('Khôi phục toàn bộ mã nguồn từ bản sao và tạm dừng tự cập nhật? Dữ liệu kho giữ nguyên.'))updateTask('bngRestorePrevious')};
+updateTask('bngUpdateState');
+async function loop(){if(!document.hidden)await poll();setTimeout(loop,busy||waiting?3000:30000)}
+loop();
+</script></body></html>
