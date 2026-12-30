@@ -10,6 +10,23 @@ function bngAiNorm_(s){
     .replace(/\baduino\b/g,'arduino').replace(/\btybe\b/g,'type').replace(/[^a-z0-9]+/g,' ').trim();
 }
 function bngAiKey_(s){return String(s).normalize('NFC').toLowerCase().replace(/\s/g,'');}
+// Khóa chặt hơn khóa tìm ứng viên: không bỏ dấu tiếng Việt, mã model, quy cách hay từ mô tả.
+function bngAiAutoKey_(s){
+  return String(s).normalize('NFC').toLowerCase().trim()
+    .replace(/\baduino\b/g,'arduino').replace(/\btybe\b/g,'type').replace(/\bkít\b/g,'kit')
+    .replace(/[‐‑‒–—―]/g,'-').replace(/\s*([(),:-])\s*/g,'$1').replace(/\s+/g,' ');
+}
+// Điểm Gemini chỉ là một điều kiện. Không tự gộp nếu tên trên HĐ khác loại,
+// phụ kiện, phiên bản hoặc mô tả (kể cả khi AI cho điểm rất cao).
+function bngAiAutoReview_(x,rows,y,score){
+  if(!Number.isFinite(score)||score<0.95)return 'Gemini dưới 95% • Cần duyệt thủ công.';
+  const key=bngAiAutoKey_(x.name);
+  if(!y||!key||bngAiKey_(x.unit)!==bngAiKey_(y.unit)||key!==bngAiAutoKey_(y.name))
+    return 'Tên gốc chưa khớp chắc chắn • Kiểm tra model, linh kiện/bộ, quy cách và phụ kiện.';
+  if(rows.some(z=>z.group!==x.group&&z.group!==y.group&&bngAiKey_(z.unit)===bngAiKey_(x.unit)&&bngAiAutoKey_(z.name)===key))
+    return 'Có nhiều SKU cùng tên chuẩn hóa • Cần duyệt thủ công.';
+  return '';
+}
 function bngAiRead_(init){
   const s=SpreadsheetApp.getActiveSpreadsheet().getSheetByName('BNG_DM');
   if(!s||!s.getLastRow())throw Error('Khởi tạo BNG_DM trước.');
@@ -133,8 +150,8 @@ function bngAiScan_(remote,repeat,automatic){
         issues++;
       }
       if(auto && c.status==='MATCH' && target){
-        const conflict=bngAiConflict_(x,rows,target);
-        if(conflict)reason=conflict;
+        const conflict=bngAiConflict_(x,rows,target)||bngAiAutoReview_(x,rows,byId.get(c.target),c.score);
+        if(conflict)reason=(c.reason+' • '+conflict).slice(0,450);
         else{
           approved.push({x,target});
           // Giữ chỗ cho tồn đầu của các dòng khác trong cùng lô.

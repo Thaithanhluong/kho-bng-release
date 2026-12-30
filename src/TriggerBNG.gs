@@ -177,7 +177,8 @@ function bngInputState_() {
     return parts;
   }
   const ncc=ss.getSheetByName('BNG_NCC')?read('BNG_NCC',1,3):[];
-  return bngHash_(JSON.stringify([ss.getId(),PropertiesService.getScriptProperties().getProperty('BNG_TEMP76'),read('BNG_LOG',5,9),read('BNG_DM',1,4),ncc]));
+  // Khi thay cấu trúc báo cáo, đổi dấu này để lịch tự tính lại cả khi không có HĐ mới.
+  return bngHash_(JSON.stringify(['report-aliases-v1',ss.getId(),PropertiesService.getScriptProperties().getProperty('BNG_TEMP76'),read('BNG_LOG',5,9),read('BNG_DM',1,4),ncc]));
 }
 
 // Xác nhận do máy chủ hiển thị. Không nhận ID bảng đích từ JavaScript.

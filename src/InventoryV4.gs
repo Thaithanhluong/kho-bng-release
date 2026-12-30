@@ -167,7 +167,7 @@ function bngBuildV4_(rows,catalog,suppliers=new Map(),includeDrafts=true) {
   invoices.sort((x,y)=>x.serial-y.serial || x.a.number.localeCompare(y.a.number));
   function product(label,unit) {
     const k=key(label,unit);
-    if(!products.has(k)) products.set(k,{label,unit,opening:0,inQty:0,outQty:0,refs:new Set()});
+    if(!products.has(k)) products.set(k,{label,unit,opening:0,inQty:0,outQty:0,refs:new Set(),names:new Map()});
     return products.get(k);
   }
   for (const [raw,unit,label,initial] of catalog) {
@@ -222,6 +222,7 @@ function bngBuildV4_(rows,catalog,suppliers=new Map(),includeDrafts=true) {
         }
         label=mapping.get(k);
         const p=product(label,x.unit);
+        p.names.set(norm(x.name),display.get(k)||bngDisplay75_(x.name));
         if(input) p.inQty+=x.quantity; else p.outQty+=x.quantity;
         if(a.draft)p.refs=new Set(['TẠM '+a.reference,...p.refs]);
         else p.refs.add((input?'Nhập ':'Bán ')+a.number);
@@ -243,10 +244,22 @@ function bngBuildV4_(rows,catalog,suppliers=new Map(),includeDrafts=true) {
     for(const col of (table===buy?[7,8,10,11]:[7,9,10])) last[col]=table.reduce((s,r)=>s+(r[col]||0),0);
     table.push(last);
   }
+  // Hiển thị cả tên trên HĐ và bí danh BNG_DM của SKU có phát sinh/tồn đầu.
+  // Không tạo sản phẩm tồn 0 chỉ vì có tên trong danh mục.
+  for(const [raw,unit,label] of catalog){
+    if(!raw||!unit||!label)continue;
+    const p=products.get(key(bngDisplay75_(label),unit));
+    if(p)p.names.set(norm(raw),bngDisplay75_(raw));
+  }
   const stock=Array.from(products.values()).sort((a,b)=>a.label.localeCompare(b.label,'vi')).map(p=>{
     const bal=p.opening+p.inQty-p.outQty;
     const refs=Array.from(p.refs);
-    const note='Đầu kỳ '+p.opening+' • '+refs.slice(0,5).join(', ')+(refs.length>5?' … ('+refs.length+' số HĐ)':'');
+    const names=Array.from(p.names.values()).sort((a,b)=>a.localeCompare(b,'vi'));
+    const extra=names.filter(n=>norm(n)!==norm(p.label));
+    const list=extra.length?'\nTên gốc (HĐ/DM): '+names.join(' | '):'';
+    // Không vượt giới hạn ô Google Sheets kể cả SKU có hàng trăm bí danh.
+    const note='Đầu kỳ '+p.opening+(refs.length?' • '+refs.slice(0,5).join(', ')+(refs.length>5?' … ('+refs.length+' số HĐ)':''):'')+
+      (list.length>44000?list.slice(0,44000)+' … Xem thêm BNG_DM.':list);
     return [p.label,p.unit,p.inQty,p.outQty,bal,bal<0?'Tồn âm':bal?'Còn hàng':'Hết hàng',note,'Hàng hóa'];
   });
   return {buy,sell,stock,months:[...monthly.values(),total],add,skip,review,drafts};

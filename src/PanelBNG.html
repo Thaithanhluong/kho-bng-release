@@ -181,8 +181,8 @@ function showSkuToggle(config){
  approveEnabled=aiKeySaved&&!!config.approve;
  $('skuApprove').checked=approveEnabled;
  $('skuApprove').disabled=!aiKeySaved||aiBusy||busy||erasing;
- $('approvalHint').textContent=approveEnabled?'Bật • Kết quả khớp mới sẽ đổi cột C và cập nhật tồn kho.':'Tắt • Bạn duyệt trước khi đổi cột C.';
- $('scanMode').textContent=approveEnabled?'Đang tự duyệt kết quả Gemini. Cột C sẽ được cập nhật.':'Duyệt thủ công.';
+ $('approvalHint').textContent=approveEnabled?'Bật • Tự duyệt khi tên gốc khớp chắc chắn và Gemini ≥ 95%; trường hợp khác cần duyệt.':'Tắt • Bạn duyệt trước khi đổi cột C.';
+ $('scanMode').textContent=approveEnabled?'Tự duyệt chỉ khi tên gốc khớp chắc chắn và Gemini ≥ 95%.':'Duyệt thủ công.';
  $('skuAuto').checked=skuEnabled;
  $('skuAuto').disabled=!aiKeySaved||aiBusy||busy||erasing;
  $('skuHint').textContent=!aiKeySaved?'Mở Đối chiếu SKU · Gemini để lưu API key.':
