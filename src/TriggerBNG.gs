@@ -39,7 +39,8 @@ function bngView() {
   }
   const known=ts.length===1 && ts[0].getUniqueId()===u.getProperty('clock6');
   const config=bngConfig7_();
-  return {reportPending:!!PropertiesService.getScriptProperties().getProperty('BNG_REFRESH_PENDING'),gemini:bngAutoSkuState_(),configured:!!config,approved:!!config && config.rev===u.getProperty('approved7'),count:ts.length,minutes:known?Number(u.getProperty('minutes6')):null,
+  const p=PropertiesService.getScriptProperties();
+  return {stockAudit:JSON.parse(p.getProperty('BNG_STOCK_AUDIT_V1')||'null'),reportPending:!!p.getProperty('BNG_REFRESH_PENDING'),gemini:bngAutoSkuState_(),configured:!!config,approved:!!config && config.rev===u.getProperty('approved7'),count:ts.length,minutes:known?Number(u.getProperty('minutes6')):null,
     job:job,stopping:!!(job.busy && u.getProperty('stop6')===job.id),
     last:JSON.parse(u.getProperty('last6')||'null')};
 }
@@ -130,8 +131,8 @@ function bngRun_(onlyReport,mode) {
           job.text='Đã lưu hóa đơn. Cập nhật báo cáo ở lượt sau.';
         } else {
           stage('Đang ghi báo cáo…');
-          refreshInventoryV4();
-          job.text='Đã cập nhật 4 báo cáo.';
+          const report=refreshInventoryV4();
+          job.text='Đã cập nhật 4 báo cáo • '+report.matHang+' SKU • Ẩn '+report.kiemTraTon.hidden+'.';
         }
       } else job.text='Dữ liệu không đổi.';
       if(!onlyReport&&!p.getProperty(pending)&&!bngStopping_()&&Date.now()-job.start<200000&&
@@ -178,7 +179,7 @@ function bngInputState_() {
   }
   const ncc=ss.getSheetByName('BNG_NCC')?read('BNG_NCC',1,3):[];
   // Khi thay cấu trúc báo cáo, đổi dấu này để lịch tự tính lại cả khi không có HĐ mới.
-  return bngHash_(JSON.stringify(['report-aliases-v2',ss.getId(),PropertiesService.getScriptProperties().getProperty('BNG_TEMP76'),read('BNG_LOG',5,9),read('BNG_DM',1,4),ncc]));
+  return bngHash_(JSON.stringify(['report-stock-audit-v1',ss.getId(),PropertiesService.getScriptProperties().getProperty('BNG_TEMP76'),read('BNG_LOG',5,9),read('BNG_DM',1,4),ncc]));
 }
 
 // Xác nhận do máy chủ hiển thị. Không nhận ID bảng đích từ JavaScript.
@@ -218,7 +219,7 @@ function bngResetPlan71_(ss) {
     ['BNG_DM',1,5,[[1,'Tên trên hóa đơn'],[4,'Tồn đầu']]],
     ['Nhap_Kho_HoaDon_Vao',1,13,[[1,'Số HĐ'],[3,'Nhà cung cấp']]],
     ['Ban_Ra_HoaDon_Ra',1,12,[[1,'Số HĐ'],[3,'Khách hàng']]],
-    ['Nhap_Xuat_Ton',4,8,[[2,'ĐVT'],[3,'SL Nhập']]],
+    ['Nhap_Xuat_Ton',bngStockHeaderV4_(ss.getSheetByName('Nhap_Xuat_Ton')),8,[[2,'ĐVT'],[3,'SL Nhập']]],
     ['Tong_Hop',8,8,[[2,'Số HĐ vào'],[5,'Số HĐ ra']]]
   ];
   if(ss.getSheetByName('BNG_NCC'))spec.push(['BNG_NCC',1,4,[[1,'MST'],[2,'Tên hiển thị'],[3,'Trạng thái'],[4,'Ghi chú']]]);
@@ -251,7 +252,7 @@ function bngClear71_(plan){
   p.deleteProperty('BNG_FOLDERS_7');
   const handlers=['runBNGAuto','scanAllInvoices','syncInventoryV4','refreshInventoryV4'];
   bngClocks_().filter(t=>handlers.includes(t.getHandlerFunction())).forEach(t=>ScriptApp.deleteTrigger(t));
-  ['BNG_TEMP76','BNG_PDF_SCAN_V1','BNG_PDF_SCAN_V2','BNG_PDF_SCAN_V3','BNG_REPORT_INPUT_V1','BNG_REFRESH_PENDING']
+  ['BNG_TEMP76','BNG_PDF_SCAN_V1','BNG_PDF_SCAN_V2','BNG_PDF_SCAN_V3','BNG_REPORT_INPUT_V1','BNG_REFRESH_PENDING','BNG_STOCK_AUDIT_V1']
     .forEach(k=>p.deleteProperty(k));
   ['BNG_GEM_APPROVE','BNG_GEM_AUTO','BNG_GEM_MODEL','BNG_GEM_KEY','BNG_GEM_RETRY','clock6','minutes6','job6','last6','stop6','approved7','BNG_PDF_SCAN_V1'].forEach(k=>u.deleteProperty(k));
   // Dọn kết quả trước, nhật ký nguồn cuối cùng. Giữ nguyên tên và vị trí tab.

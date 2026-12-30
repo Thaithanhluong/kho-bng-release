@@ -50,6 +50,9 @@ summary{font-weight:bold;cursor:pointer;color:#005e50}details[open] summary{marg
 <div class="row space"><button id="run" class="primary" disabled>▶ Chạy ngay</button><button id="stop" class="red" disabled>Dừng lượt này</button></div>
 <div id="reportPending" hidden role="alert" style="color:#9e4208;margin-top:8px">Báo cáo chưa đồng bộ. Bấm Làm mới báo cáo hoặc chờ lượt chạy tiếp theo.</div>
 <button id="refresh" class="full" disabled>↻ Làm mới báo cáo</button>
+<div class="space"><h2>Đối chiếu tồn kho</h2><div id="stockAudit" role="status">Chưa kiểm tra. Hãy làm mới báo cáo.</div>
+<button id="stockCheck" class="full" disabled>Kiểm tra dòng ẩn hiện tại</button>
+<small id="stockLive" role="status"></small></div>
 </section>
 <section><div class="row"><h2>Lịch tự động</h2><span id="badge">…</span></div>
 <div class="row space"><select id="minutes" aria-label="Chu kỳ quét">
@@ -207,11 +210,21 @@ async function saveSkuToggle(approval){
    if(error)hint.textContent=error;
  }
 };
+let stockChecking=false,stockCheckedAt=0;
 function render(s){
  const j=s.job||{},l=s.last;
  busy=!!j.busy;lastId=j.id||'';
  showSkuToggle(s.gemini);
  $('reportPending').hidden=busy||!s.reportPending;
+ const a=s.stockAudit;
+ if(!a)$('stockAudit').textContent='Chưa kiểm tra. Hãy làm mới báo cáo.';
+ else{
+   const count=a.written==null?'':a.written+'/'+a.total+' SKU • Ẩn '+a.hidden+' • ';
+   $('stockAudit').textContent=count+(a.ok&&!s.reportPending?'Đối chiếu khớp':'Chưa xác minh xong')+
+     ' · '+new Date(a.checkedAt).toLocaleString('vi-VN');
+   if(a.checkedAt>stockCheckedAt)$('stockLive').textContent='';
+ }
+ $('stockCheck').disabled=busy||waiting||stockChecking;
  $('state').textContent=busy?(s.stopping?'Sẽ dừng':'Đang chạy'):j.error?'Có lỗi':'Sẵn sàng';
  $('state').className=busy?'on':'';
  $('msg').textContent=s.stopping?'Đang chờ bước hiện tại hoàn tất.':j.text||'Quét cả hóa đơn vào và ra.';
@@ -267,6 +280,16 @@ async function act(fn,...args){
 $('minutes').onchange=()=>dirty=true;
 $('run').onclick=()=>act('runBNGAuto');
 $('refresh').onclick=()=>act('bngRefresh');
+$('stockCheck').onclick=async()=>{
+ if(stockChecking||busy||waiting)return;
+ stockChecking=true;$('stockCheck').disabled=true;$('stockLive').textContent='Đang kiểm tra…';
+ try{
+   const v=await call('bngCheckStockVisibility');stockCheckedAt=v.checkedAt;
+   $('stockLive').textContent='Hiện tại: '+v.visible+'/'+v.written+' SKU hiển thị • Ẩn '+v.hidden+
+     (v.hidden?' • Làm mới báo cáo để hiện lại.':'');
+ }catch(e){$('stockLive').textContent=e.message||String(e)}
+ finally{stockChecking=false;$('stockCheck').disabled=busy||waiting;}
+};
 $('stop').onclick=()=>act('bngStop',lastId);
 $('apply').onclick=()=>act('bngSchedule',Number($('minutes').value));
 $('off').onclick=()=>act('bngSchedule',0);

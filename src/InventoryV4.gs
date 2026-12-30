@@ -13,10 +13,12 @@ function syncInventoryV4() {
 function refreshInventoryV4() {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) throw Error('Đang chạy một lượt khác.');
+  const props=PropertiesService.getScriptProperties();
+  let audit={ok:false,checkedAt:Date.now()};
   try {
     // Ghi dấu trước khi làm mới. Chỉ xóa sau khi cả bốn bảng đã được ghi.
-    const props=PropertiesService.getScriptProperties();
     props.setProperty('BNG_REFRESH_PENDING','1');
+    props.deleteProperty('BNG_STOCK_AUDIT_V1');
     const inputState=bngInputState_();
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     function sheet(name,r,c,header) {
@@ -27,7 +29,8 @@ function refreshInventoryV4() {
     const log=sheet('BNG_LOG',1,13,'JSON');
     const buy=sheet('Nhap_Kho_HoaDon_Vao',1,1,'Số HĐ');
     const sell=sheet('Ban_Ra_HoaDon_Ra',1,1,'Số HĐ');
-    const stock=sheet('Nhap_Xuat_Ton',4,2,'ĐVT');
+    const stock=ss.getSheetByName('Nhap_Xuat_Ton');
+    const stockHead=bngStockHeaderV4_(stock),stockStart=stockHead+1;
     const report=sheet('Tong_Hop',8,2,'Số HĐ vào');
     if (log.getLastRow()<2) throw Error('Log trống. Giữ nguyên báo cáo.');
     const rows=log.getRange(2,2,log.getLastRow()-1,12).getValues();
@@ -47,7 +50,12 @@ function refreshInventoryV4() {
     const fixes=bngConfirmedSkuFixesV4_(catalog,formulas,review,reviewFormulas);
     const effective=catalog.map(r=>r.slice());
     for(const {i,sku} of fixes)effective[i][2]=sku;
-    const result=bngBuildV4_(rows,effective,bngSuppliers74_(),PropertiesService.getScriptProperties().getProperty('BNG_TEMP76')!=='OFF');
+    const includeDrafts=props.getProperty('BNG_TEMP76')!=='OFF';
+    const result=bngBuildV4_(rows,effective,bngSuppliers74_(),includeDrafts);
+    // Kiểm tra độc lập từ JSON và danh mục sẽ lưu trước khi ghi bất kỳ báo cáo nào.
+    const expected=bngStockExpectedV4_(rows,effective.concat(result.add),includeDrafts);
+    audit={...audit,total:expected.skus.size,raw:expected.raw,catalog:expected.catalog,catalogSku:expected.catalogSku};
+    bngVerifyStockV4_(expected,result.stock);
     // Chỉ cập nhật ô văn bản OCR bị tách. Không ghi đè công thức hoặc chỉnh sửa vừa phát sinh.
     if(range){
       const groups=new Map(),fixedRows=new Set(fixes.map(x=>x.i));
@@ -87,7 +95,13 @@ function refreshInventoryV4() {
     }
     bngTableV4_(buy,2,13,result.buy,'buy');
     bngTableV4_(sell,2,12,result.sell,'sell');
-    bngTableV4_(stock,5,8,result.stock,'stock');
+    // Xóa bộ lọc cũ trước khi ghi: hàng ẩn của SKU cũ không được truyền sang SKU mới.
+    const oldFilter=stock.getFilter();
+    if(oldFilter)oldFilter.remove();
+    bngTableV4_(stock,stockStart,8,result.stock,'stock');
+    const stockEnd=stockHead+result.stock.length;
+    stock.showRows(1,stockEnd);
+    if(result.stock.length)stock.getRange(stockHead,1,result.stock.length+1,8).createFilter();
     bngTableV4_(report,9,8,result.months,'report');
     const t=result.months[result.months.length-1];
     const period=result.months.length===1?'Chưa có hóa đơn chính thức':result.months[0][0]+' – '+result.months[result.months.length-2][0];
@@ -96,16 +110,121 @@ function refreshInventoryV4() {
     report.getRange('E4').setValue('THUẾ GTGT ĐẦU VÀO');
     report.getRange('G4').setValue('THUẾ GTGT ĐẦU RA');
     [t[2],t[5],t[3],t[6]].forEach((v,i)=>report.getRange(5,i*2+1).setValue(v).setNumberFormat('#,##0'));
-    stock.getRange('A2').setValue(result.drafts?'Tồn gồm '+result.drafts+' bản chưa cấp số. Xem mã TẠM ở ghi chú. Tiền và VAT của bản tạm không cộng vào tổng.':'Tồn cuối = Tồn đầu tại BNG_DM + Nhập − Bán. Loại phí vận chuyển. Tồn âm cần đối chiếu chứng từ.');
     SpreadsheetApp.flush();
+    // Đọc lại những gì thật sự được lưu (không lấy số đếm từ mảng đầu vào).
+    const savedCatalog=target.getLastRow()>1?target.getRange(2,1,target.getLastRow()-1,5).getValues():[];
+    const savedLog=log.getLastRow()>1?log.getRange(2,2,log.getLastRow()-1,12).getValues():[];
+    const savedExpected=bngStockExpectedV4_(savedLog,savedCatalog,props.getProperty('BNG_TEMP76')!=='OFF');
+    const actual=bngStockRowsV4_(stock,stockHead);
+    audit={...audit,...bngStockVisibilityV4_(stock,stockStart,actual)};
+    bngVerifyStockV4_(expected,actual);
+    bngVerifyStockV4_(savedExpected,actual);
+    if(audit.hidden)throw Error('Nhap_Xuat_Ton còn '+audit.hidden+' SKU bị ẩn. Hãy kiểm tra quyền sửa hoặc bộ lọc rồi làm mới lại.');
+    audit={...audit,ok:true,checkedAt:Date.now(),raw:savedExpected.raw,catalog:savedExpected.catalog,catalogSku:savedExpected.catalogSku};
+    const note='SKU: '+audit.written+'/'+audit.total+' • Ẩn: '+audit.hidden+' • Đối chiếu OK tại lần làm mới. ';
+    stock.getRange('A2').setValue(note+(result.drafts?'Tồn gồm '+result.drafts+' bản chưa cấp số. Xem mã TẠM; không cộng tiền và VAT vào tổng.':'Tồn cuối = Tồn đầu + Nhập − Bán. Loại phí vận chuyển. Tồn âm cần đối chiếu chứng từ.')).setWrap(true);
+    SpreadsheetApp.flush();
+    props.setProperty('BNG_STOCK_AUDIT_V1',JSON.stringify(audit));
     props.setProperty('BNG_REPORT_INPUT_V1',inputState);
     props.deleteProperty('BNG_REFRESH_PENDING');
     const summary={hoaDonVao:t[1],hoaDonRa:t[4],dongNhap:result.buy.length-1,dongBan:result.sell.length-1,
       matHang:result.stock.length,tonAm:result.stock.filter(x=>x[4]<0).length,soThang:result.months.length-1,
-      choDuyet:result.review,boQua:result.skip,themDanhMuc:result.add.length};
+      choDuyet:result.review,boQua:result.skip,themDanhMuc:result.add.length,kiemTraTon:audit};
     console.log(JSON.stringify(summary));
     return summary;
+  } catch(e) {
+    // Báo cáo có thể mới ghi một phần. Không đánh dấu đồng bộ khi kiểm tra thất bại.
+    props.setProperty('BNG_STOCK_AUDIT_V1',JSON.stringify({...audit,ok:false,checkedAt:Date.now()}));
+    throw e;
   } finally { lock.releaseLock(); }
+}
+
+// Nhận cả mẫu gốc dòng 4 lẫn mẫu đã bỏ dòng trống và có tiêu đề ở dòng 3.
+function bngStockHeaderV4_(s){
+  if(!s)throw Error('Thiếu sheet Nhap_Xuat_Ton.');
+  const rows=s.getRange(3,1,2,3).getValues();
+  const matches=rows.map((r,i)=>r[0]==='Mã chuẩn / Tên mặt hàng'&&r[1]==='ĐVT'&&r[2]==='SL Nhập'?i+3:0).filter(Boolean);
+  if(matches.length!==1)throw Error('Kiểm tra tiêu đề Nhap_Xuat_Ton dòng 3 hoặc 4.');
+  return matches[0];
+}
+function bngStockKeyV4_(name,unit){
+  const norm=s=>String(s).normalize('NFC').toLowerCase().replace(/\s+/g,'');
+  return JSON.stringify([norm(name),norm(unit)]);
+}
+// Tính độc lập từ nhật ký + danh mục, không lấy SKU hay số lượng từ kết quả báo cáo.
+function bngStockExpectedV4_(rows,catalog,includeDrafts){
+  const mapping=new Map(),skuKeys=new Set(),skus=new Map(),rawNames=new Set(),invoices=new Map();
+  function get(k){if(!skus.has(k))skus.set(k,[0,0,0]);return skus.get(k);}
+  for(const [raw,unit,label,opening] of catalog){
+    if(!raw&&!unit&&!label&&!opening)continue;
+    if(!raw||!unit||!label||(opening!==''&&!Number.isSafeInteger(opening)))throw Error('Danh mục không hợp lệ khi đối chiếu NXT.');
+    const k=bngStockKeyV4_(raw,unit),sku=bngStockKeyV4_(bngDisplay75_(label),unit);
+    if(mapping.has(k))throw Error('Trùng tên gốc/ĐVT trong danh mục khi đối chiếu NXT.');
+    mapping.set(k,sku);skuKeys.add(sku);
+    if(opening){
+      const p=get(sku);
+      if(p[0])throw Error('Nhiều tồn đầu cho cùng SKU khi đối chiếu NXT.');
+      p[0]=opening;
+    }
+  }
+  for(const row of rows){
+    if(!['OK','DRAFT'].includes(row[5])||(!includeDrafts&&row[5]==='DRAFT'))continue;
+    if(invoices.has(row[4])){
+      if(invoices.get(row[4])!==row[11])throw Error('Trùng khóa khác dữ liệu khi đối chiếu NXT.');
+      continue;
+    }
+    invoices.set(row[4],row[11]);
+    const a=JSON.parse(row[11]);
+    if(!['IMPORT','EXPORT'].includes(a.type))throw Error('Loại hóa đơn không hợp lệ.');
+    for(const x of a.items){
+      if(x.isShipping)continue;
+      const raw=bngStockKeyV4_(x.name,x.unit),sku=mapping.get(raw);
+      if(!sku)throw Error('Thiếu tên hàng trong BNG_DM khi đối chiếu NXT.');
+      if(!Number.isFinite(x.quantity)||x.quantity<=0)throw Error('Số lượng không hợp lệ khi đối chiếu NXT.');
+      rawNames.add(raw);
+      get(sku)[a.type==='IMPORT'?1:2]+=x.quantity;
+    }
+  }
+  return {skus,raw:rawNames.size,catalog:mapping.size,catalogSku:skuKeys.size};
+}
+function bngStockRowsV4_(s,head){
+  const n=Math.max(0,s.getLastRow()-head);
+  return n?s.getRange(head+1,1,n,8).getValues():[];
+}
+function bngVerifyStockV4_(expected,rows){
+  const seen=new Set();let extra=0,dup=0,wrong=0,missing=0;
+  for(const r of rows){
+    if(r.every(x=>x===''))continue;
+    const k=bngStockKeyV4_(r[0],r[1]),p=expected.skus.get(k);
+    if(seen.has(k))dup++;
+    seen.add(k);
+    if(!p){extra++;continue;}
+    const [opening,input,output]=p,bal=opening+input-output;
+    if(r[2]!==input||r[3]!==output||r[4]!==bal||r[5]!== (bal<0?'Tồn âm':bal?'Còn hàng':'Hết hàng'))wrong++;
+  }
+  for(const k of expected.skus.keys())if(!seen.has(k))missing++;
+  if(extra||dup||wrong||missing)throw Error('Đối chiếu Nhap_Xuat_Ton thất bại • Thiếu '+missing+' SKU • Thừa '+extra+' • Trùng '+dup+' • Sai số lượng/trạng thái '+wrong+'.');
+}
+function bngStockVisibilityV4_(s,start,rows){
+  let hidden=0,written=0;
+  const filtered=!!s.getFilter();
+  for(let i=0;i<rows.length;i++){
+    if(rows[i].every(x=>x===''))continue;
+    written++;
+    const n=start+i;
+    if(s.isRowHiddenByUser(n)||(filtered&&s.isRowHiddenByFilter(n)))hidden++;
+  }
+  return {written,hidden,visible:written-hidden};
+}
+// Kiểm tra tại thời điểm bấm, không sửa dữ liệu và không thay kết quả đối chiếu lần làm mới.
+function bngCheckStockVisibility(){
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(1000))throw Error('Đang làm mới báo cáo. Thử lại sau.');
+  try{
+    const s=SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Nhap_Xuat_Ton');
+    const head=bngStockHeaderV4_(s);
+    return {...bngStockVisibilityV4_(s,head+1,bngStockRowsV4_(s,head)),checkedAt:Date.now()};
+  }finally{lock.releaseLock();}
 }
 
 function bngGrowV4_(s,end) {
